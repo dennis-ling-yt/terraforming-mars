@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {createElement as h} from 'react';
+import {size} from '../src/design.ts';
 import type {PlayerView} from '../src/game.ts';
 import {draw, native, screen} from './draw.ts';
 
@@ -43,6 +44,10 @@ for (const width of [320, 375, 440]) {
       const labels = id('review.labels');
       const scroller = id('review.columns');
       const table = native(labels.parentElement!).style;
+      const name = id('review.' + players[2].color).querySelector('span')!;
+      assert.equal(name.textContent, 'long_\u200bplayer_\u200bname');
+      assert.equal(native(name).style.maxWidth, '100%');
+      assert.equal(Reflect.get(native(name), 'numberOfLines'), undefined);
       assert.equal(table.display, 'grid');
       assert.equal(table.gridTemplateRows, 'repeat(' + count + ', max-content) auto');
       assert.equal(scroller.parentElement, labels.parentElement);
@@ -61,6 +66,47 @@ for (const width of [320, 375, 440]) {
         assert.equal(style.gridRow, '1 / -1');
       }
     }
+  });
+}
+
+const third = (440 - 32 - 136) / 3;
+for (const [name, width, fontScale, scale] of [
+  ['tenletters', 440, 1, 1],
+  ['long_player_name', 440, 1, 1],
+  ['christina', 440, 1, 1],
+  ['bernadotte', 440, 1, (third - 6) / 85.2],
+  ['bartholomew', 440, 1, (third - 6) / 100.2],
+  ['mammothman', 440, 1, 1],
+  ['alexanderthebrave', 440, 1.6, 1],
+  ['terraformars', 375, 1, 1],
+] as const) {
+  test('Web Scores sets ' + name + ' only as small as its column needs at ' + width + ' and text size ' + fontScale, async t => {
+    web(t, capable);
+    Object.assign(screen, {width, fontScale});
+    const view = game();
+    view.players[2].name = name;
+    const {id} = await draw(t, h(ReviewSheet, {view, close() {}}));
+    if (width === 440 && fontScale === 1) assert.equal(native(id('review.red')).style.width, third);
+    const shown = native(id('review.green').querySelector('span')!).style.fontSize as number;
+    assert.ok(Math.abs(shown - size.body * scale) < 0.001, shown + ' instead of ' + size.body * scale);
+  });
+}
+
+for (const [name, shown] of [
+  ['alexanderthebrave', 'alexander|thebrave'],
+  ['alexander_ii', 'alexander_ii'],
+  ['big_long_name_here', 'big_long_|name_|here'],
+  ['bernadotte', 'bernadotte'],
+  ['Atlas', 'Atlas |(green)'],
+  ['bartholomew', 'bartholomew'],
+] as const) {
+  test('Web Scores breaks ' + name + ' only into readable parts', async t => {
+    web(t, capable);
+    screen.width = 440;
+    const view = game();
+    view.players[2].name = name;
+    const {id} = await draw(t, h(ReviewSheet, {view, close() {}}));
+    assert.equal(id('review.green').querySelector('span')!.textContent!.replaceAll('\u200b', '|'), shown);
   });
 }
 
@@ -97,4 +143,9 @@ test('Scores show the computer name without its saved difficulty', async t => {
   assert.equal(rows.find(r => r.color === 'blue')?.name, 'Atlas');
   const {id} = await draw(t, h(ReviewSheet, {view, close() {}}));
   assert.equal(Reflect.get(native(id('review.columns')), 'scrollEnabled'), false);
+});
+
+test('no part of a broken name is shorter than four letters', async () => {
+  const {nameParts} = await import('../src/shortName.ts');
+  assert.deepEqual(['mammoth', 'goodmann', 'mammothman'].map(name => nameParts(name, 1)), [['mammoth'], ['good', 'mann'], ['mammo', 'thman']]);
 });

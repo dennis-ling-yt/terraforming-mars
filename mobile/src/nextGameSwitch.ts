@@ -1,4 +1,4 @@
-import {request, RequestFailure, type Home, type Table} from './client.ts';
+import {refused, request, RequestFailure, type Home, type Table} from './client.ts';
 import type {PlayerView} from './game.ts';
 import {nextGames, readyDestination, sourceTurn, sourceUpdate, stillWaiting} from './nextGame.ts';
 
@@ -11,6 +11,9 @@ type Switch = {
   signal: AbortSignal;
   current: () => boolean;
   canSwitch: (id: string, view?: PlayerView) => boolean;
+
+  // Called when the service refuses the next game, also when the check ends for another reason.
+  onRefused: (id: string) => void;
 };
 
 type Result =
@@ -18,23 +21,25 @@ type Result =
   | {kind: 'source'; view: PlayerView}
   | {kind: 'changed'; count: number; first?: string}
   | {kind: 'blocked'; id: string}
+  | {kind: 'refused'; id: string; error: RequestFailure}
   | {kind: 'failed'; source: boolean};
 
 const failed = {kind: 'failed', source: false} as const;
 
 export async function checkNextGame({
-  token, account, id, source, first, signal, current, canSwitch,
+  token, account, id, source, first, signal, current, canSwitch, onRefused,
 }: Switch): Promise<Result | undefined> {
   const live = () => !signal.aborted && current();
   if (!live()) return;
 
   // The transport can take until its timeout to acknowledge cancellation.
-  let cancel: (() => void) | undefined;
+  const reading = new AbortController();
   const cancelled = new Promise<never>((_, reject) => {
-    cancel = () => reject(Error('Cancelled'));
-    signal.addEventListener('abort', cancel);
+    reading.signal.addEventListener('abort', () => reject(Error('Cancelled')));
   });
-  let readingSource = false;
+  const cancel = () => reading.abort();
+  signal.addEventListener('abort', cancel);
+  let asked: string | undefined;
 
   function lobby(home: Home, waiting: PlayerView, destination?: PlayerView) {
     if (sourceTurn(home, account, id)) return {kind: 'refresh'} as const;
@@ -49,21 +54,37 @@ export async function checkNextGame({
     return table ? {kind: 'verify', table} as const : failed;
   }
 
-  async function refresh() {
-    readingSource = true;
-    const view = await Promise.race([request<PlayerView>(token, '/view', {id}, signal), cancelled]);
-    if (!live()) return;
-    return view && sourceUpdate(source, view, account) ? {kind: 'source', view} as const : failed;
+  function read<T>(path: string, body: object = {}) {
+    const answer = Promise.race([request<T>(token, path, body, reading.signal), cancelled]);
+
+    // An earlier answer can end the check before anything waits for this one.
+    answer.catch(() => {});
+    return answer;
   }
 
   try {
-    const home = await Promise.race([request<Home>(token, '/home', {}, signal), cancelled]);
+    // The three reads describe one moment, so no round trip waits for another.
+    const reads = {home: read<Home>('/home'), destination: read<PlayerView>('/view', {id: first}), source: read<PlayerView>('/view', {id})};
+    reads.destination.catch(error => {
+      if (live() && refused(error)) onRefused(first);
+    });
+    const refresh = async (turn = false) => {
+      asked = id;
+      let view = await reads.source;
+
+      // The lobby can report a turn that began just after this game was read.
+      if (turn && live() && view && stillWaiting(source, view, account)) view = await read<PlayerView>('/view', {id});
+      if (!live()) return;
+      return view && sourceUpdate(source, view, account) ? {kind: 'source', view} as const : failed;
+    };
+    const home = await reads.home;
     if (!live()) return;
     const start = lobby(home, source);
-    if (start.kind === 'refresh') return await refresh();
+    if (start.kind === 'refresh') return await refresh(true);
     if (start.kind !== 'verify') return start;
 
-    const destination = await Promise.race([request<PlayerView>(token, '/view', {id: first}, signal), cancelled]);
+    asked = first;
+    const destination = await reads.destination;
     if (!live()) return;
     if (!destination || !readyDestination(start.table, destination, account)) return failed;
     if (!canSwitch(first, destination)) return {kind: 'blocked', id: first};
@@ -72,21 +93,18 @@ export async function checkNextGame({
     if (!live()) return;
     if (update?.kind !== 'source') return update;
     if (!stillWaiting(source, update.view, account)) return update;
-    if (!canSwitch(first, destination)) return {kind: 'blocked', id: first};
-
-    readingSource = false;
-    const latest = await Promise.race([request<Home>(token, '/home', {}, signal), cancelled]);
-    if (!live()) return;
-    const end = lobby(latest, update.view, destination);
-    if (end.kind === 'refresh') return await refresh();
-    if (end.kind !== 'verify') return end;
-    if (!readyDestination(end.table, destination, account)) return failed;
-    return {kind: 'open', table: end.table, view: destination};
+    const end = lobby(home, update.view, destination);
+    if (end.kind === 'verify') return {kind: 'open', table: end.table, view: destination};
+    return end.kind === 'refresh' ? update : end;
   } catch (error) {
     if (!live()) return;
     if (error instanceof RequestFailure && error.status === 401) throw error;
-    return {kind: 'failed', source: readingSource};
+    if (asked && refused(error)) return {kind: 'refused', id: asked, error};
+    return {kind: 'failed', source: asked === id};
   } finally {
-    if (cancel) signal.removeEventListener('abort', cancel);
+    signal.removeEventListener('abort', cancel);
+
+    // Nothing waits for the other answers any more.
+    cancel();
   }
 }

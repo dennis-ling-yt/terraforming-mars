@@ -8,7 +8,7 @@ import type {TurnDraft} from '../src/turnDraft.ts';
 
 const {AccessibilityInfo, Platform, StyleSheet} = await import('react-native');
 const listeners = new Map<string, Set<(value: boolean) => void>>();
-const readSetting = async () => false;
+const readSetting = test.mock.fn(async () => false);
 Object.assign(Platform, {Version: '26.0'});
 Object.assign(StyleSheet, {flatten: (style: object) => Object.assign({}, ...[style].flat())});
 Object.assign(AccessibilityInfo, {
@@ -199,12 +199,13 @@ test('the opening covers the safe area while floating tabs clear the last card a
   assert.equal(native(bar).style.left, layout.gutter);
   assert.equal(native(bar).style.right, layout.gutter);
   assert.equal(native(bar).style.bottom, 20);
-  const floating = (color = c.glass) => {
-    assert.equal(native(bar).style.backgroundColor, color);
+  const floating = () => {
+    assert.equal(native(bar).style.backgroundColor, c.panel);
     assert.ok(!get('[data-glass]'));
     assert.equal(bar.querySelectorAll('[data-role="tab"]').length, 5);
   };
   floating();
+  assert.equal(readSetting.mock.callCount(), 0);
   assert.notEqual(native(bar).style.overflow, 'hidden');
   await act(() => measure(bar, 343, 89));
   assert.ok(native(panel).style.paddingBottom >= 109);
@@ -215,7 +216,7 @@ test('the opening covers the safe area while floating tabs clear the last card a
   floating();
   for (const key of ['reduceTransparencyChanged', 'darkerSystemColorsChanged']) {
     await act(() => listeners.get(key)?.forEach(fn => fn(true)));
-    floating(key === 'reduceTransparencyChanged' ? c.panel : c.glass);
+    floating();
     await act(() => listeners.get(key)?.forEach(fn => fn(false)));
     floating();
   }
@@ -311,7 +312,7 @@ test('payment, staged review and move recovery scroll clear of the same tabs wit
   assert.notEqual(native(dock).style.position, 'absolute');
   assert.equal(native(dock).style.marginBottom, 20 + 90 + 12);
   await act(async () => props(id('turn.submit')).onPress({nativeEvent: {timestamp: Date.now() + 1000}}));
-  assert.match(text(), /Preview.*Pay 8 M€/);
+  assert.match(text(), /Power Plant.*Pay 8 M€/);
   await act(() => measure(id('stage.actions'), 375, 88));
   const actions = id('stage.actions');
   assert.equal(actions.previousElementSibling, id('stage.scroll'));
@@ -385,7 +386,7 @@ for (const [width, fontScale] of [[440, 1], [375, 1.8]]) {
     assert.equal(label(link), 'Standard projects');
     assert.equal(link.dataset.role, 'link');
     assert.ok(native(link).style.minHeight >= 44);
-    assert.equal(native(link.firstElementChild!).style.textDecorationLine, 'underline');
+    assert.equal(native(link.firstElementChild!).style.textDecorationLine, undefined);
     assert.equal(native(link).style.backgroundColor, undefined);
     t.mock.timers.enable({apis: ['setTimeout']});
     await tap(link);
@@ -447,7 +448,7 @@ test('the open reference and reader resolve only fresh, unique standard quotes f
     {...power, facts: {opening: true}}];
   const free = {name: power.name, calculatedCost: 0};
   for (const next of [play(duplicate), play(partial), play(other), play(inactive), play({...turn([power]), requestId: undefined}),
-    play(turn([power]), {delayed: true}), play(turn([power]), {confirmMove() {}}), play(turn([power]), {refreshing: true}),
+    play(turn([power]), {delayed: true}), play(turn([power]), {confirmMove() {}}),
     ...invalid.map(card => play(turn([card]))), play(turn([power, free])), play(turn([free, power])),
     play(turn([power, null!])), play(turn([null!, power])), play(waiting)]) {
     await render(next);
@@ -455,6 +456,10 @@ test('the open reference and reader resolve only fresh, unique standard quotes f
     assert.match(label(id('details.Power Plant:SP')), /Printed price 11 megacredits/);
     assert.doesNotMatch(text(reader), /Play price|after payment|ThorGate/);
   }
+  await render(play(turn([power]), {refreshing: true}));
+  assert.match(text(reader), /Play price8 M€/);
+  await act(() => new Promise(done => setTimeout(done, 420)));
+  assert.doesNotMatch(text(reader), /Play price/);
   await render(play(turn([power])));
   assert.match(text(reader), /Play price8 M€/);
   await render(play(turn([power]), {covered: true}));
@@ -608,6 +613,7 @@ test('the Mars link rejects held keys and a drag, then accepts a fresh activatio
   assert.ok(get('aside'));
   await tap('filters.close');
   t.mock.property(Platform, 'OS', 'web');
+  await render(play(state, {busy: true}));
   await render(play(state));
   const preventDefault = t.mock.fn();
   const key = (key: string, repeat: boolean) => act(() => Reflect.get(native(link), 'onKeyDown')({

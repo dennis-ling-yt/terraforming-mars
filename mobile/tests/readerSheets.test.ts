@@ -1,7 +1,7 @@
 import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {act, createElement as h, Fragment} from 'react';
+import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
 import type {ActivityEntry, PlayerView, Prompt} from '../src/game.ts';
@@ -227,15 +227,17 @@ test('Recap and History inspect only verified public names without a live quote'
   const view = game();
   view.recap = {sinceMove: true, entries: [entry, {...entry, private: true, text: 'Drew a card'}]};
   const {tap, get, id, text, render, main} = await draw(t, play(view));
+  await tap('recap.toggle');
   assert.doesNotMatch(text(), /Only you|Drew a card/);
-  await render(h(ActivityLine, {entry: view.recap.entries[1], visible: true}));
+  await render(h(ActivityLine, {entry: view.recap.entries[1]}));
   assert.match(text(), /Drew a card/);
   assert.ok(!get('[data-role="link"]'));
   for (const [page, expected] of [
     [play(view), ['Mine', 'View all activity']],
-    [h(ActivityLine, {entry, visible: true}), ['Mine']],
+    [h(ActivityLine, {entry}), ['Mine']],
   ] as const) {
     await render(page);
+    if (id('recap.toggle')) await tap('recap.toggle');
     const links = main.querySelectorAll('[data-role="link"]');
     assert.deepEqual(Array.from(links, link => link.getAttribute('aria-label')), expected);
     await tap(get('[data-role="link"][aria-label="Mine"]'));
@@ -321,7 +323,7 @@ for (const zoom of [false, true]) {
 test('a second tap on a History link cannot close the card reader', async t => {
   const entry: ActivityEntry = {text: 'Played Mine', timestamp: 1, private: false,
     parts: [{text: 'Played '}, {text: 'Mine', card: 'Mine'}]};
-  const {get} = await draw(t, h(ActivityLine, {entry, visible: true}));
+  const {get} = await draw(t, h(ActivityLine, {entry}));
   const touch = contact(get('[data-role="link"]'));
   await touch.press();
   touch.check(get('aside').firstElementChild!);
@@ -366,9 +368,6 @@ for (const staged of [false, true]) {
     await render(play(view, {confirmMove() {}}));
     await armPull(id('unconfirmed.scroll'));
     assert.equal(Reflect.get(native(id('unconfirmed.scroll')), 'refreshControl').props.ready, true);
-    // The native scroll mock exposes refreshControl as a prop without mounting it.
-    const indicator = Reflect.get(native(id('unconfirmed.scroll')), 'refreshControl');
-    await render(h(Fragment, null, play(view, {confirmMove() {}}), indicator));
     await render(current);
     assert.ok(!id('unconfirmed.scroll'));
     assert.equal(Reflect.get(native(id(action)), 'disabled'), false);
@@ -382,14 +381,14 @@ test('a pull during submission keeps the busy indicator and accessibility state'
   assert.ok(id('turn.submit').querySelector('b'));
 });
 
-for (const label of ['Cards', 'Mars', 'Recent activity', 'View all activity', 'Show city on Mars']) {
+for (const label of ['View all activity', 'Show city on Mars']) {
   test('a repeating shortcut touch cannot press the destination below ' + label, async t => {
     const view = game();
     const entry = {text: 'Placed a city', timestamp: 1, private: false};
     if (label === 'View all activity') view.recap = {sinceMove: true, entries: [entry]};
-    else if (label !== 'Show city on Mars') delete view.waitingFor;
-    const {get, main} = await draw(t, play(view, {history: () => h(ActivityLine, {entry, visible: true,
+    const {get, main, tap} = await draw(t, play(view, {history: () => h(ActivityLine, {entry,
       placement: {tile: 2, open() {}}})}));
+    if (label === 'View all activity') await tap('recap.toggle');
     const selector = '[aria-label="' + label + '"]';
     if (label === 'Show city on Mars') await act(() => get('[data-id="tab.3"]').click());
     const touch = contact(get(selector));
@@ -454,7 +453,7 @@ function checkTarget(button: Element, padding: number) {
 test('History keeps independent inline targets and blocks both links behind a covered screen', async t => {
   const entry = {text: 'Played Mine', timestamp: 1, private: false, parts: [{text: 'Played '}, {text: 'Mine', card: 'Mine'}]};
   const locate = t.mock.fn();
-  const history = () => h(ActivityLine, {entry, visible: true, history: true, placement: {tile: 2, open: locate}});
+  const history = () => h(ActivityLine, {entry, history: true, placement: {tile: 2, open: locate}});
   const {id, main, tap} = await draw(t, play(game(), {history}));
   await tap('tab.3');
   const links = main.querySelectorAll<HTMLElement>('[data-role="link"]');
@@ -510,13 +509,13 @@ test('clearing a Mars highlight keeps Zoom mounted with its full target', async 
   assert.equal(native(zoom).style.opacity ?? 1, 1);
 });
 
-test('an underlined History card keeps its touch area when its name wraps', async t => {
+test('a History card keeps its touch area when its name wraps', async t => {
   const card = 'Beam From A Thorium Asteroid';
   const entry = {text: card, timestamp: 1, private: false, parts: [{text: card, card}]};
-  const {get} = await draw(t, h(ActivityLine, {entry, visible: true, history: true}));
+  const {get} = await draw(t, h(ActivityLine, {entry, history: true}));
   const link = get('[data-role="link"]');
   checkTarget(link, 0);
-  assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, 'underline');
+  assert.equal(native(link.querySelector('span span')!).style.textDecorationLine, undefined);
   assert.equal(native(link).style.paddingHorizontal ?? 0, 0);
 });
 

@@ -2,9 +2,9 @@ import {openBoard} from './openBoard.ts';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {test} from 'node:test';
-import {act, createElement as h} from 'react';
+import {Children, act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
-import {c, display} from '../src/design.ts';
+import {c, display, size} from '../src/design.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -194,6 +194,19 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     }
   });
 
+  test('enlarged late balances all fit without paging at ' + width, async t => {
+    Object.assign(screen, {width, height, fontScale: 1.35});
+    const view = game();
+    Object.assign(view.thisPlayer, {megacredits: 135, megacreditProduction: 27, steel: 35, steelProduction: 12, titanium: 13, titaniumProduction: 7,
+      plants: 18, plantProduction: 11, energy: 15, energyProduction: 14, heat: 43, heatProduction: 12});
+    const {id} = await draw(t, play(view));
+    const items = groups(id('game.stock'));
+    const {width: used, available} = line(items);
+    assert.ok(used <= available, used + ' exceeds ' + available);
+    const shown = native(items[0].children[1]).style.fontSize * 1.35;
+    assert.ok(shown >= size.stock * width / 440 * 0.9, 'never far below the usual size');
+  });
+
   test('zero opening and unknown production stay distinct at ' + width, async t => {
     Object.assign(screen, {width, height});
     const view = game();
@@ -233,7 +246,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await openBoard(tap, 'green');
     const stock = () => id('game.stock');
     const rival = () => id('board.stock.green');
-    assert.match(label(id('players.menu'))!, /North_Observatory, Seat 2/);
+    assert.match(label(id('players.menu'))!, /North_Observatory, Position 1 of 5/);
     assert.equal(text(id('players.menu')), '1North_Observatory');
     assert.deepEqual(groups(rival()).map(i => i.textContent), ['20+0', '×20+0', '×410+0', '2+1', '0+4', '0+0']);
     assert.equal(label(groups(rival())[2]), 'North_Observatory, Titanium, stock 10, production +0, worth 4 megacredits each');
@@ -252,7 +265,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.equal(label(groups(stock())[2]), 'Titanium, stock 0, production +0, worth 3 megacredits each');
     await tap('players.menu');
     await tap('players.switch.yellow');
-    assert.match(label(id('players.menu'))!, /Io, Seat 3/);
+    assert.match(label(id('players.menu'))!, /Io, Position 2 of 5/);
     assert.ok(get('[aria-label^="Io, Titanium, stock"]'));
     await tap('players.menu');
     await tap('players.switch.green');
@@ -281,6 +294,9 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       assert.ok(cue && props(row).scrollEnabled);
       assert.equal(Reflect.get(native(row), 'showsHorizontalScrollIndicator'), false);
       assert.equal(Reflect.get(native(row), 'pagingEnabled'), true);
+
+      // The web lays out the direct children of a paged row.
+      assert.ok(Children.count(Reflect.get(native(row), 'children')) >= 6);
       const gap = props(row).contentContainerStyle.gap;
       const page = available - 16;
       const positions: number[] = [];
@@ -314,14 +330,12 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     test('overflow reveals focused resources at ' + width + ', scale ' + fontScale, async t => {
       Object.assign(screen, {width, height, fontScale});
       const view = game();
-      if (fontScale === 1) Object.assign(view.thisPlayer, {megacredits: 123456789.25, heatProduction: -123456.75});
+      Object.assign(view.thisPlayer, {megacredits: 123456789.25, heatProduction: -123456.75});
       const {id, render, tap} = await draw(t, play(view));
       const stock = id('game.stock');
       const items = groups(stock);
-      if (fontScale === 1) {
-        assert.equal(items[0].textContent, '123456789.25-3');
-        assert.equal(label(items[5]), 'Heat, stock 16, production -123456.75');
-      }
+      assert.equal(items[0].textContent, '123456789.25-3');
+      assert.equal(label(items[5]), 'Heat, stock 16, production -123456.75');
       const {row, width: used, available} = line(items);
       assert.ok(used > available);
       await act(() => {
@@ -352,7 +366,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
       assert.notEqual(rival, row);
       assert.equal(groups(stock)[0].parentElement, row);
       const name = id('players.menu');
-      assert.match(label(name)!, /North_Observatory, Seat 2/);
+      assert.match(label(name)!, /North_Observatory, Position 1 of 5/);
       assert.equal(name.textContent, '1North_Observatory');
       assert.ok(!name.parentElement!.contains(rival), 'the selector stays outside the scrolling inventory');
     });

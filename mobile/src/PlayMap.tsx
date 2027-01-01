@@ -1,12 +1,13 @@
-import {playerName} from './computers.ts';
 import React, {useState} from 'react';
 import {PhoneScale, Text, View} from './Phone';
 import {AccessibilityInfo, Image, type LayoutChangeEvent, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
-import {namedPlayerByColor, turnNumber, type PlayerView, type Space} from './game';
+import {cardName, fullName, namedPlayerByColor, turnNumber, viewerSeat, type PlayerView, type Space} from './game';
 
-import {GameSwipes, keepTouch, usePressVisit} from './gameSwipes';
+import {useLatest} from './cover';
+import {same} from './same';
+import {keepTouch, usePressVisit, useTap} from './gameSwipes';
 import {BottomSheet} from './FilterSheet';
 import {NamedPlayer} from './NamedPlayer';
 import {BoardIcon, GameIcon} from './GameIcon';
@@ -20,7 +21,7 @@ import type {TimedFeedback} from './moveFeedback';
 import {signed} from './turnGuide';
 import {scoreName} from './goalRules';
 import type {placementSelection} from './placementPreview';
-import {placementTarget, tileNames} from './presentation';
+import {contentWidth, offMars, placementTarget, spaceName, tileNames} from './presentation';
 import {boardIcons, c, layout, playerColor, resources, size as textSize, type, type GameGlyph} from './design';
 
 const specialTiles: Record<number, number> = {
@@ -60,7 +61,6 @@ const symbols: GameGlyph[] = [
   'res-microbe',
   resources.energy.icon,
 ];
-const colonies: Record<string, string> = {c01: 'Ganymede Colony', c02: 'Phobos Space Haven'};
 
 // TharsisBoard marks the volcanic spaces, but their names are printed only in Board.vue's legend.
 const volcanoes: Record<string, string> = {
@@ -74,7 +74,7 @@ function printedName(space: Space) {
 
 function location(space: Space) {
   const name = printedName(space);
-  const position = colonies[space.id] ?? space.a9 ?? space.id;
+  const position = spaceName(space);
   return name ? position + ' · ' + name : position;
 }
 function terrain(space: Space) {
@@ -92,30 +92,42 @@ function terrain(space: Space) {
               ? 'Off Mars'
               : 'Land');
 }
-export function placementCaption(space: Space) {
+function placementCaption(space: Space) {
   return terrain(space) + ' at ' + location(space);
 }
 
-export function describe(space: Space, view: PlayerView, printedOnly = false) {
-  const name = terrain(space);
-  const type = space.tileType;
-  const owner = namedPlayerByColor(view, space.color)?.name ?? space.color;
-  const bonus = type === undefined ? [...new Set(space.bonus)].map((b) => {
-    const count = space.bonus.filter((item) => item === b).length;
+function bonusText(bonus: Space['bonus'], printedOnly = false) {
+  return [...new Set(bonus)].map((b) => {
+    const count = bonus.filter((item) => item === b).length;
     const name = bonuses[b] ?? 'Bonus';
     if (name === 'Card' && !printedOnly) return count === 1 ? 'Draw 1 card' : `Draw ${count} cards`;
     if (count === 1 && !printedOnly) return name;
     const plural = count > 1 && (name === 'Plant' || name === 'Card');
     return count + ' ' + name.toLowerCase() + (plural ? 's' : '');
-  }).join(' + ') : '';
-  return [location(space), name, owner && playerName(owner), printedOnly && bonus ? bonus + ' printed' : bonus].filter(Boolean).join(' · ');
+  }).join(' + ');
+}
+
+function printed(space: Space, printedOnly = false) {
+  return space.tileType === undefined ? bonusText(space.bonus, printedOnly) : '';
+}
+
+export const noIncome = 'No placement income';
+
+export function place(space: Space, view: PlayerView) {
+  const player = namedPlayerByColor(view, space.color);
+  return [location(space), terrain(space), player ? fullName(view, player) : space.color].filter(Boolean).join(' · ');
+}
+
+export function describe(space: Space, view: PlayerView, printedOnly = false) {
+  const bonus = printed(space, printedOnly);
+  return [place(space, view), printedOnly && bonus ? bonus + ' printed' : bonus].filter(Boolean).join(' · ');
 }
 
 export function PlacementResult({view, selection, active}: {
   active: boolean;
   view: PlayerView; selection: NonNullable<ReturnType<typeof placementSelection>>;
 }) {
-  const {space, preview} = selection;
+  const {space, preview, unpaid} = selection;
   const {fontScale, height} = useWindowDimensions();
   const scale = React.useContext(PhoneScale);
   const size = Math.round(16 * scale * fontScale);
@@ -128,7 +140,7 @@ export function PlacementResult({view, selection, active}: {
     return owner + tile + ' ' + location(item);
   }
   const oceans = (count: number) => count === 1 ? 'ocean ' : 'oceans ';
-  const where = preview ? location(space) + ' · ' + terrain(space) : describe(space, view);
+  const where = preview ? location(space) + ' · ' + terrain(space) : place(space, view);
   const income = preview?.income;
   const gains = income?.printed.map(({amount, unit}) => ({
     icon: unit,
@@ -140,7 +152,7 @@ export function PlacementResult({view, selection, active}: {
   const cash = income && oceanSites ? signed(income.megacredits) + ' M€ from ' : '';
   const now = income && (gains.length || cash) ?
     (income.color === view.color ? 'Now' : 'Now for ' + scoreName(view, income.color)) + ', before costs' :
-    preview && !income ? 'No placement income' : '';
+    unpaid ? noIncome : preview ? '' : printed(space);
   const showOwner = view.game.gameOptions.showVP === 'all' || (income && income.color !== view.color);
   const scores = preview?.scores.map(({color, category, sources}, i) => {
     const first = preview.scores[i - 1]?.color !== color;
@@ -183,9 +195,6 @@ export function PlacementResult({view, selection, active}: {
     reserved.current = event.nativeEvent.layout.height;
   };
   if (!active) return <View style={{height: reserved.current}} />;
-  if (!preview) {
-    return <Text onLayout={measure} style={[type.small, {color: c.mint, fontWeight: '600'}]} accessibilityLiveRegion="polite">{where}</Text>;
-  }
 
   // Keep complete lines above the action when the compact picker wraps.
   const enlarged = fontScale > 1.2;
@@ -201,7 +210,7 @@ export function PlacementResult({view, selection, active}: {
       <View style={[wrap, {justifyContent: 'space-between'}]}>
         <Text style={[result, {color: c.minimum}]}>{where}</Text>
         {!!now && <View style={wrap}>
-          <Text style={[result, {color: c.mint}]}>{now}</Text>
+          <Text style={[result, {color: unpaid ? c.muted : c.mint}]}>{now}</Text>
           {gains.map(gain => <View key={gain.icon} style={s.gain}>
             <GameIcon name={gain.icon} size={size} color={c.white} />
             <Text style={result}>{gain.text}</Text>
@@ -343,7 +352,7 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
   const heading = React.useRef<React.ComponentRef<typeof View>>(null);
   const standard = source && Object.hasOwn(standardDescriptions,source);
   const link = source && (standard || cardInfo(source).type);
-  const name = source?.replace(/:SP$/, '');
+  const name = source && cardName(source);
   const actor = space.color;
   const owner = namedPlayerByColor(view, actor);
   const title = terrain(space);
@@ -357,18 +366,18 @@ function Tile({space, view, source, close}: {space: Space; view: PlayerView; sou
         <View style={[s.line,{width:74,height:80}]}><Hex size={70} color={tone(space)}/>{marker(space,70)}</View>
         <View style={{flex:1}}>
           <Text accessibilityRole="header" style={type.title}>{title}</Text>
-          {!!actor && <NamedPlayer color={actor} name={owner?.name ?? actor} />}
+          {!!actor && <NamedPlayer color={actor} name={owner ? fullName(view, owner) : actor} />}
         </View>
       </View>
       <View style={[s.space, {backgroundColor: c.raised, borderWidth: 1, borderColor: c.line, gap: 8}]}>
         <View style={s.line}>
           <Text style={[type.body,{flex:1}]}>Printed space bonus</Text>
-          <Text style={type.strong}>{space.bonus.map(b => bonuses[b]).join(' + ') || 'None'}</Text>
+          <Text style={type.strong}>{space.bonus.length === 1 ? bonuses[space.bonus[0]] : bonusText(space.bonus, true) || 'None'}</Text>
         </View>
         {space.tileType !== undefined && (link ?
           <Control ref={sourceTrigger} accessibilityRole="button"
             accessibilityLabel={'Placed by ' + name + (standard ? ', Standard project' : '')}
-            onPress={guardNextPress(() => setReader(true))} style={[s.line, {padding: 8, gap: 6}]}>
+            onPress={guardNextPress(() => setReader(true))} style={[s.line, {paddingVertical: 8, gap: 6}]}>
             <Text style={type.body}>Placed by</Text>
             <Text style={[type.strong, {flex: 1, textAlign: 'right', color: c.revision}]}>
               {name}{standard && ' · Standard project'}
@@ -402,10 +411,44 @@ type Props = {
   onPick?: (id: string) => void;
 };
 
-export default function PlayMap({view, feedback, highlight, viewport, dismiss, allowed, selected, contributors, printedOnly, onPick, pinned}: Props) {
-  const swipes = React.useContext(GameSwipes);
+// One space on the map. Only a space whose own look has changed draws again.
+const MapCell = React.memo(function MapCell({space, size, number, label, active, fresh, contributes, disabled, alternative, picker, press, node}: {
+  space: Space; size: number; number: number; label: string; active: boolean; fresh: boolean; contributes: boolean;
+  disabled: boolean; alternative: boolean; picker: boolean;
+  press: (id: string) => void; node: (id: string, node: React.ComponentRef<typeof Pressable> | null) => void;
+}) {
+  const opacity = disabled && !contributes ? 0.35 : alternative ? 0.85 : 1;
+  const activate = useTap(guardNextPress(() => press(space.id)));
+  return (
+    <Pressable
+      ref={React.useCallback((mounted: React.ComponentRef<typeof Pressable> | null) => node(space.id, mounted), [node, space.id])}
+      disabled={disabled}
+      accessibilityRole="button"
+      testID={`map.${space.id}`}
+      aria-pressed={active}
+      accessibilityLabel={label}
+      accessibilityState={{selected: active, disabled}}
+      onPress={activate}
+      style={({pressed}) => [
+        s.hex,
+        {width: size, height: Math.ceil(size * 0.866), opacity: pressed ? opacity * 0.6 : opacity},
+      ]}
+    >
+      {(active || fresh) && <Hex size={size+2} color={active ? c.minimum : c.gold} />}
+      <Hex size={active ? size - 5 : fresh ? size - 3 : size} color={tone(space, alternative)} />
+      {marker(space, active ? size-7 : size, picker ? size : undefined)}
+      {active && picker && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
+      {/* The next row paints its upper tip over the lower left corner. */}
+      {!!space.color && <View style={[s.dot, picker && {left: size / 4 - 4}, {backgroundColor: playerColor(space.color)}]}>
+        {number > 0 && <Text allowFontScaling={false} style={[s.number, space.color === 'black' && {color: c.white}]}>{number}</Text>}
+      </View>}
+    </Pressable>
+  );
+});
+
+export default React.memo(function PlayMap({view, feedback, highlight, viewport, dismiss, allowed, selected, contributors, printedOnly, onPick, pinned}: Props) {
   const window = useWindowDimensions();
-  const [width, setWidth] = useState(viewport ? window.width - 2 * layout.gutter : 0);
+  const [width, setWidth] = useState(contentWidth(window.width));
   const [mapTop, setMapTop] = useState(0);
   const [zoom, setZoom] = useState(false);
   // Leave room for a wrapped placement hint above the last row without shrinking the hexes.
@@ -428,13 +471,19 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
   }
   const record = open && focus ? placement(focus) : undefined;
   if (open && (!focus || focus.tileType !== inspecting?.tileType || record?.event !== inspecting?.event)) setOpen(false);
-  const inspection = usePressVisit(view);
-  const inspect = (space: Space) => {
+  const inspect = useLatest((id: string) => {
+    const space = legal.find(space => space.id === id);
+    if (!space) return;
     if (onPick) return onPick(space.id);
-    if (!inspection.live) return;
     setInspecting({id: space.id, tileType: space.tileType, event: placement(space)?.event});
     setOpen(true);
-  };
+  });
+
+  // A press belongs to the seat and request it started in. An unrelated refresh leaves the spaces as they are.
+  const visit = usePressVisit(viewerSeat(view) + '/' + view.requestId);
+  const press = React.useCallback((id: string) => {
+    if (visit.live) inspect(id);
+  }, [visit, inspect]);
   React.useEffect(() => {
     if (highlight) setZoom(false);
   },[highlight]);
@@ -442,17 +491,20 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
   const orbit = spaces.filter((space) => space.spaceType === 'colony');
   const size = zoom ? 56 : Math.min(56, Math.floor(width / 9));
   const cellHeight = Math.ceil(size * 0.866);
-  const target = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const horizontal = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const pan = React.useRef(0);
   React.useLayoutEffect(() => { pan.current = 0; }, [zoom]);
   const reveal = onPick ? focus?.id : highlight;
   const picking = !!onPick && !!focus;
   const previous = React.useRef({reveal, size, width, zoom, height: 0});
-  const spaceRef = (space: Space) => (node: React.ComponentRef<typeof Pressable> | null) => {
-    if (reveal === space.id) target.current = node;
-    if (inspecting?.id === space.id) trigger.current = node;
-  };
+  const nodes = React.useRef(new Map<string, React.ComponentRef<typeof Pressable>>());
+  const node = React.useCallback((id: string, mounted: React.ComponentRef<typeof Pressable> | null) => {
+    if (mounted) nodes.current.set(id, mounted);
+    else nodes.current.delete(id);
+  }, []);
+  React.useLayoutEffect(() => {
+    trigger.current = (inspecting && nodes.current.get(inspecting.id)) || null;
+  });
   React.useEffect(() => {
     if (!reveal || !viewport) previous.current.height = 0;
     if (!reveal || !viewport || viewport.height <= 0) return;
@@ -461,7 +513,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     if (!scroll || !content) return;
     let current = true;
     const offset = viewport.anchor?.offset;
-    target.current?.measureLayout(content, (_, y, _width, h) => {
+    nodes.current.get(reveal)?.measureLayout(content, (_, y, _width, h) => {
       if (!current || offset !== viewport.anchor?.offset) return;
       const tip = hexTip(size, h);
       if (offset !== undefined) {
@@ -490,7 +542,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
     const row = horizontal.current;
     const board = row?.getInnerViewRef?.();
     let current = true;
-    if (row && board) target.current?.measureLayout(board, (x, _, w) => {
+    if (row && board) nodes.current.get(reveal)?.measureLayout(board, (x, _, w) => {
       if (current && (highlight || x < pan.current || x + w > pan.current + width)) {
         row.scrollTo({x: Math.max(0, x - (width - w) / 2), animated: false});
       }
@@ -502,39 +554,13 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
   }
   function cell(space: Space) {
     const active = reveal === space.id;
-    const fresh = placed?.includes(space);
-    const contributes = onPick && !active && contributors?.includes(space.id);
+    const fresh = !!placed?.includes(space);
+    const contributes = !!onPick && !active && !!contributors?.includes(space.id);
     const number = turnNumber(view, space.color);
     const disabled = !enabled(space);
-    const alternative = picking && !disabled && !active && !contributes;
-    const opacity = disabled && !contributes ? 0.35 : alternative ? 0.85 : 1;
-    const press = guardNextPress(() => inspect(space));
-    return (
-      <Pressable
-        key={space.id}
-        ref={spaceRef(space)}
-        disabled={disabled}
-        accessibilityRole="button"
-        testID={`map.${space.id}`}
-        aria-pressed={active}
-        accessibilityLabel={spaceLabel(space) + (fresh ? ', Just placed' : contributes ? ', Contributes' : '')}
-        accessibilityState={{selected: active, disabled}}
-        onPress={event => {if (!swipes?.dragged(event)) press(event);}}
-        style={({pressed}) => [
-          s.hex,
-          {width: size, height: cellHeight, opacity: pressed ? opacity * 0.6 : opacity},
-        ]}
-      >
-        {(active || fresh) && <Hex size={size+2} color={active ? c.minimum : c.gold} />}
-        <Hex size={active ? size - 5 : fresh ? size - 3 : size} color={tone(space, alternative)} />
-        {marker(space, active ? size-7 : size, onPick ? size : undefined)}
-        {active && !!onPick && <View style={s.check}><Ionicons name="checkmark" size={12} color={c.bg} /></View>}
-        {/* The next row paints its upper tip over the lower left corner. */}
-        {!!space.color && <View style={[s.dot, onPick && {left: size / 4 - 4}, {backgroundColor: playerColor(space.color)}]}>
-          {number > 0 && <Text allowFontScaling={false} style={[s.number, space.color === 'black' && {color: c.white}]}>{number}</Text>}
-        </View>}
-      </Pressable>
-    );
+    return <MapCell key={space.id} space={space} size={size} number={number} active={active} fresh={fresh} contributes={contributes}
+      disabled={disabled} alternative={picking && !disabled && !active && !contributes} picker={!!onPick} press={press} node={node}
+      label={spaceLabel(space) + (fresh ? ', Just placed' : contributes ? ', Contributes' : '')} />;
   }
   // The Tharsis board is serialized north to south, west to east.
   const rows: Space[][] = [];
@@ -585,10 +611,10 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
                 style={{width:'139%',height:'135%',top:'-1%'}}/>
             </View>
             {rows.map((row,i) => <View key={i} style={s.line}>{row.map(cell)}</View>)}
-            {orbit.filter(space => colonies[space.id]).map(space => (
+            {orbit.filter(space => offMars[space.id]).map(space => (
               <View key={space.id} style={[s.orbit, space.id === 'c01' ? {left:0} : {right:0}]}>
                 {cell(space)}
-                <Text allowFontScaling={false} style={s.code}>{space.id === 'c01' ? 'Ganymede' : 'Phobos'}</Text>
+                <Text allowFontScaling={false} style={s.code}>{offMars[space.id]}</Text>
               </View>
             ))}
           </View>
@@ -596,7 +622,7 @@ export default function PlayMap({view, feedback, highlight, viewport, dismiss, a
       )}
     </View>
   );
-}
+}, same);
 
 const s = StyleSheet.create({
   block: {gap: 8},

@@ -123,6 +123,23 @@ for (const control of ['tab.3', 'game.stock', 'game.scales']) {
   });
 }
 
+test('a swipe during a check moves between tabs and shows the check at History', async t => {
+  const {id, get, tap, page, render, tab, swipe, history} = await game(t);
+  await tap('tab.2');
+  await render(page({busy: true, refreshing: true}));
+  await swipe(id('cards.scroll'), -120);
+  tab(4);
+  const ring = () => get('[aria-label="Updating game"]');
+  assert.ok(!ring());
+  await swipe(id('game.header'), -120);
+  tab(4);
+  assert.ok(ring());
+  assert.equal(history.mock.callCount(), 0);
+  await render(page({busy: true}));
+  await swipe(id('game.header'), 120, false);
+  tab(4);
+});
+
 test('header callbacks retained before stock opened cannot navigate or retry', async t => {
   const {id, get, tap, page, render, tab} = await game(t);
   const onRefresh = t.mock.fn(async () => {});
@@ -435,6 +452,16 @@ test('web leaves the browser in charge and keeps direct taps', async t => {
   await tap('cards.side.board');
   tab(2);
   assert.ok(selected(id('cards.side.board')));
+});
+
+test('a finger released over Players on the bar opens Overview like a tap', async t => {
+  const {id, tap, tab, swipe} = await game(t);
+  await tap('tab.4');
+  await tap('comparison.row.red');
+  await tap('tab.1');
+  await swipe(id('tab.1'), 50);
+  tab(4);
+  assert.ok(selected(id('players.all')));
 });
 
 test('a direct switch tap cancels a drag even if it reselects the same side', async t => {

@@ -213,6 +213,15 @@ test('an opponent named you is distinct from the viewer in both draft cues', asy
   assert.match(id('seat.red').getAttribute('aria-label')!, /\(you\), Position 2 of 2/);
 });
 
+test('the draft tells the next player from another one shown with the same name', async t => {
+  await bundledArt(t);
+  const [self, blue, green] = view.players;
+  const {id, text} = await draw(t, play({...view, players: [self, {...blue, name: 'Atlas · Easy CPU'}, {...green, name: 'Atlas'}]}));
+  const scroll = id('turn.scroll');
+  assert.ok(text(scroll).includes('Pass to Atlas (blue)'));
+  assert.equal(scroll.querySelector('[data-role="header"]')?.getAttribute('aria-label'), 'Keep 1 card. Pass to Atlas (blue)');
+});
+
 test('a missing draft title keeps the usual heading fallback', async t => {
   await bundledArt(t);
   const {id, text} = await draw(t, play(offer({title: undefined})));
@@ -221,6 +230,7 @@ test('a missing draft title keeps the usual heading fallback', async t => {
 });
 
 const changePick = 'You can change your selection until all players have selected a card.';
+const picked = 'Change your pick until everyone has picked.';
 test('a five-card offer and optional replacements keep the actual quantity and deadline', async t => {
   await bundledArt(t);
   const pack = [...cards, {name: 'Fish'}];
@@ -240,9 +250,9 @@ test('a five-card offer and optional replacements keep the actual quantity and d
     const scroll = id('turn.scroll');
     const quantity = count === 1 ? 'Change pick · 1 card' : 'Change pick · 2 cards';
     assert.equal(native(id('draft.arrow.0')).style.backgroundColor, '#69d6ff');
-    assert.ok(text(scroll).startsWith(quantity + 'Pass to Player 2' + changePick));
+    assert.ok(text(scroll).startsWith(quantity + 'Pass to Player 2' + picked));
     assert.equal(scroll.querySelector('[data-role="header"]')?.getAttribute('aria-label'),
-      quantity + '. Pass to Player 2. ' + changePick);
+      quantity + '. Pass to Player 2. ' + picked);
   }
 });
 
@@ -301,7 +311,7 @@ test('a repeated viewer color cannot label another player as You or copy the vie
     game: {...view.game, gameOptions: {...view.game.gameOptions, showVP: 'all'}}}));
   const rival = id('cards.seats').lastElementChild!;
   assert.match(id('cards.seats').firstElementChild!.getAttribute('aria-label')!, /Player 1 \(you\).*26 victory points/);
-  assert.match(rival.getAttribute('aria-label')!, /^Player 3, Seat 1, Drafting, TR unavailable, 31 victory points$/);
+  assert.match(rival.getAttribute('aria-label')!, /^Player 3, Drafting, TR unavailable, 31 victory points$/);
   assert.match(rival.textContent!, /Player 3/);
   assert.ok(!id('draft.ring.red') && !id('draft.arrow.0'));
   assert.match(text(id('turn.scroll')), /Pass to Player 2/);
@@ -330,14 +340,14 @@ test('a missing viewer and incomplete seat keep the offer without a fabricated s
   assert.ok(id('select.Windmills') && !id('draft.arrow.0'));
 });
 
-test('unknown messages keep server wording and only standard card drafts add play order', async t => {
+test('unknown messages keep the server’s full text and only standard card drafts add play order', async t => {
   await bundledArt(t);
   const {render, id, text} = await draw(t, play(offer({title: {...title, message: 'Send a project to ${0}'}})));
   assert.match(text(id('turn.scroll')), /^Send a project to Player 2/);
   assert.ok(id('draft.ring.red') && !id('draft.arrow.0'));
   for (const next of [offer({min: 0}), offer({max: 2}), offer({optional: true})]) {
     await render(play(next));
-    assert.match(text(id('turn.scroll')), /^Select a card to keep and pass the rest to Player 2/);
+    assert.match(text(id('turn.scroll')), /^Keep 1 card and pass the rest to Player 2/);
     assert.ok(!id('draft.arrow.0'));
   }
   for (const next of [
@@ -347,7 +357,7 @@ test('unknown messages keep server wording and only standard card drafts add pla
   ]) {
     await render(play(next));
     const turn = text(id('turn.scroll'));
-    assert.match(turn, /^Select a card to keep and pass the rest to Player 2/);
+    assert.match(turn, /^Keep 1 card and pass the rest to Player 2/);
     assert.ok(!id('turn.scroll').contains(id('cards.seats')) && !id('draft.ring.red'));
   }
 });
@@ -385,14 +395,14 @@ test('large text leaves room between rings and arrows and Cards restores fixed s
   assert.ok(turn.contains(slot));
   assert.equal(native(slot).style.height, 118);
   assert.match(text(id('seat.blue')), /^1a.*…er\? TR$/);
-  assert.match(id('seat.green').getAttribute('aria-label')!, /^alexandramontgomery, Seat 2/);
+  assert.match(id('seat.green').getAttribute('aria-label')!, /^alexandramontgomery, Position 2 of 5/);
   await tap('tab.0');
   assert.equal(main.querySelectorAll('[data-id="cards.seats"]').length, 1);
   assert.ok(turn === id('turn.scroll') && turn.contains(id('cards.seats')));
   assert.deepEqual(moves, []);
   await render(play({...view, waitingFor: undefined}));
   assert.ok(!id('draft.ring.red'));
-  assert.match(id('seat.red').getAttribute('aria-label')!, /Seat 1/);
+  assert.match(id('seat.red').getAttribute('aria-label')!, /Position 1 of 5/);
 });
 
 test('covered and unconfirmed drafts return to a single header roster', async t => {
@@ -403,7 +413,7 @@ test('covered and unconfirmed drafts return to a single header roster', async t 
     await render(cloneElement(page, props));
     assert.equal(main.querySelectorAll('[data-id="cards.seats"]').length, 1);
     assert.ok(!id('turn.scroll').contains(id('cards.seats')));
-    assert.match(id('seat.red').getAttribute('aria-label')!, /Seat 1/);
+    assert.match(id('seat.red').getAttribute('aria-label')!, /Position 1 of 5/);
     await render(page);
     assert.equal(main.querySelectorAll('[data-id="cards.seats"]').length, 1);
     assert.ok(id('turn.scroll').contains(id('cards.seats')));
@@ -496,8 +506,8 @@ test('G2 puts a bare Home icon and private score beside the tracks in Draft', as
   assert.equal(id('game.tabs').querySelectorAll('[data-role="tab"]').length, 5);
   assert.ok(Reflect.get(native(id('tab.0')), 'accessibilityState').selected);
   assert.ok(id('tab.0').querySelector('[data-icon="flash"][data-color="#69d6ff"]'));
-  assert.equal(native(id('tab.0').querySelector('span')!).style.fontSize, 13);
-  assert.equal(native(id('game.tabs')).style.backgroundColor, '#1a2230f2');
+  assert.equal(native(id('tab.0').querySelector('span')!).style.fontSize, 10);
+  assert.equal(native(id('game.tabs')).style.backgroundColor, '#1a2230');
   assert.equal(native(action).style.borderRadius, 8);
   await render(cloneElement(page, {busy: true}));
   assert.ok(state().busy && state().disabled && action.querySelector('b'));
@@ -661,8 +671,8 @@ test('Draft Recap links only current public placements and leaves the pick intac
   await tap('recap.toggle');
   assert.equal(main.querySelectorAll(city).length, 1);
   assert.equal(id('recap.all').getAttribute('data-role'), 'link');
-  assert.equal(native(id('recap.all').firstElementChild!).style.textDecorationLine, 'underline');
-  assert.match(text(id('turn.scroll')), /Player 2 placed a city/);
+  assert.equal(native(id('recap.all').firstElementChild!).style.textDecorationLine, undefined);
+  assert.match(text(id('turn.scroll')), /Player 2PlacedE8/);
   assert.doesNotMatch(text(id('turn.scroll')), /Private note/);
   await tap(get(city));
   assert.ok(get('[aria-label="Clear highlight"]'));
@@ -672,5 +682,31 @@ test('Draft Recap links only current public placements and leaves the pick intac
   stale.game.spaces[0].placement = {event: 'old'};
   await render(play(stale));
   assert.ok(!get(city));
-  assert.match(text(id('turn.scroll')), /Player 2 placed city tile at 34/);
+  assert.match(text(id('turn.scroll')), /Player 2Placed city tile at E8/);
+});
+
+test('Draft shows no Recap box when no opponent did anything', async t => {
+  await bundledArt(t);
+  const table = structuredClone(view);
+  Object.assign(table.game, {awards: [], milestones: []});
+  const entries = ['Generation 2', 'First player this generation is Player 2'].map(text => ({text, timestamp: 1, private: false}));
+  table.recap = {sinceMove: true, entries};
+  const {main} = await draw(t, play(table));
+  assert.equal(main.querySelector('[data-id="recap.toggle"]'), null);
+});
+
+test('a Draft after the end of a generation still counts what an opponent did in it', async t => {
+  await bundledArt(t);
+  const table = structuredClone(view);
+  Object.assign(table.game, {awards: [], milestones: []});
+  const line = (text: string, ordinal: number, actor?: string) => ({text, timestamp: 1, private: false, generation: 1, ordinal, actor});
+  const entries = [line('Player 2 converted plants into greenery', 1, 'blue'), line('Player 2 passed', 2, 'blue'),
+    line('Generation 2', 3), line('First player this generation is Player 2', 4)];
+  table.recap = {sinceMove: true, entries: entries.slice(-3)};
+  table.turnWindow = {scope: 'turn', boundary: 'cut', actions: {}, entries};
+  for (const player of table.players) player.tableau = [{name: 'Helion'}];
+  const {id, tap, text} = await draw(t, play(table));
+  assert.match(text(id('recap.toggle')), /^Recap · 1 /);
+  await tap('recap.toggle');
+  assert.ok(id('recap.all'));
 });

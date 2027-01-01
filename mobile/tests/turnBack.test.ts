@@ -379,6 +379,18 @@ test('a previous payment cannot cancel a reopened payment for the same decision'
   assert.deepEqual(saved(), current);
 });
 
+test('a check leaves the way from a card to its payment in place', async t => {
+  const {id, tap, render, page} = await game(t, actions);
+  await tap('tab.2');
+  await tap('details.Mine');
+  const start = id('card.start');
+  await render(page({busy: true, refreshing: true}));
+  assert.equal(id('card.start'), start);
+  await tap('card.start');
+  assert.ok(id('payment.details'));
+  assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), true);
+});
+
 test('a card shortcut has one way back from payment', async t => {
   const {id, tap} = await game(t, actions);
   await tap('tab.2');
@@ -397,9 +409,11 @@ test('a stale press cannot edit a new decision or exit while unconfirmed, updati
   Reflect.get(held, 'onPressIn')(event(time));
   await render(page({busy: true}));
   assert.equal(Reflect.get(native(arrow('Back to actions')), 'disabled'), true);
-  assert.equal(Reflect.get(native(get('[aria-label="Back to games"]')), 'disabled'), true);
+  assert.ok(!Reflect.get(native(get('[aria-label="Back to games"]')), 'disabled'));
   await render(page({refreshing: true}));
+  await act(() => new Promise(done => setTimeout(done, 420)));
   assert.ok(get('[aria-label="Updating game"]'));
+  assert.ok(!Reflect.get(native(get('[aria-label="Back to games"]')), 'disabled'));
   await render(page({confirmMove: () => assert.fail()}));
   arrow('Back to games');
   await render(page({view: {...state, requestId: 'next'}, initial: original}));
@@ -498,8 +512,8 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await back('Back to actions');
     assert.ok(text(id('turn.scroll')).includes(title));
     await tap('option.2');
-    assert.ok(text(id('turn.scroll')).includes(title));
-    assert.equal(label(id('choice.change')), 'Standard projects, Cancel');
+    assert.ok(!text(id('turn.scroll')).includes(title));
+    assert.equal(label(id('choice.change')), title + '. Standard projects, Cancel');
   });
 }
 

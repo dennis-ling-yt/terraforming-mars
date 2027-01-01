@@ -12,7 +12,10 @@ const {Phase} = require('../../src/common/Phase.ts');
 const {newCard} = require('../../src/server/createCard.ts');
 const {gameConfig, messageText} = require('../src/game.ts');
 const {decide} = require('../src/decisions.ts');
+const {buttonTitle} = require('../src/buttonTitle.ts');
+const {promptTitle} = require('../src/promptWords.ts');
 const {phonePrompt} = require('../server/turns.mjs');
+const {raw} = require('./rawPrompt.ts');
 
 // There is no game registry or storage in this test process.
 setTestGameLoader({async saveGame(game) { game.lastSaveId++; }});
@@ -42,11 +45,21 @@ function record(response) {
   for (const part of response.responses || []) record(part);
 }
 
+// The live engine also fills in names and amounts that its source does not show.
+function readsPlain(part, v) {
+  assert.doesNotMatch(promptTitle(part, v), raw);
+  part.options?.forEach(option => readsPlain(option, v));
+}
+
 function submit(player, draft) {
   const v = view(player);
   assert.ok(v.waitingFor, 'the requested seat must have a pending decision');
   const result = decide(v, v.waitingFor, draft);
   assert.ok(result.response, messageText(v.waitingFor.title) + ' — ' + result.issue);
+  readsPlain(v.waitingFor, v);
+  const label = buttonTitle(v.waitingFor, draft, v);
+  // “Select” is the app’s own word once a card is picked.
+  if (label !== 'Select') assert.doesNotMatch(label, raw);
   player.process(wire(result.response));
   submissions++;
   record(result.response);

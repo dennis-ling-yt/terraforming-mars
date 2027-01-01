@@ -30,8 +30,9 @@ export function filterCards<T extends Item>(items: T[], filters: Filters, eligib
   const byGroup = (key: CardGroup) => matches.filter(row => inGroup(row, key)).length;
   const paused = !eligible && group === 'ready';
   const sort = !eligible && order === 'ready' ? 'original' : order;
-  const matching = paused ? [] : matches.filter(row => inGroup(row, group));
-  const visible = sort === 'type' ? byType(matching, ['automated', 'active', 'event']) : orderCards(matching, sort);
+  const matching = new Set(paused ? [] : matches.filter(row => inGroup(row, group)));
+  const ordered = sort === 'type' ? byType(items, ['automated', 'active', 'event']) : orderCards(items, sort);
+  const visible = ordered.filter(row => matching.has(row));
   let counts: Map<string, number> | undefined;
   return {
     get counts() {
@@ -43,6 +44,6 @@ export function filterCards<T extends Item>(items: T[], filters: Filters, eligib
       }
       return counts;
     },
-    visible, byGroup, paused, sort, filtered: !!query || !!tags.length || group !== 'all',
+    visible, hidden: ordered.filter(row => !matching.has(row)), byGroup, paused, sort, filtered: !!query || !!tags.length || group !== 'all',
   };
 }

@@ -120,7 +120,7 @@ test('a rival named You stays distinct from the owner in All and in the switcher
   const view = game();
   view.players[1].name = 'You';
   const {id, text, render, tap} = await draw(t, h(AllPlayers, {view, select() {}}));
-  assert.match(text(id('comparison.row.blue')), /^4 You/);
+  assert.match(text(id('comparison.row.blue')), /^2 You/);
   assert.match(label(id('comparison.row.blue')), /Player “You”/);
   await render(h(PlayerSwitcher, {view, select() {}}));
   await tap('players.menu');
@@ -384,14 +384,26 @@ test('a long name needs a menu among five players and shortens among four or few
   const bar = () => h(PlayerSwitcher, {view, player: view.players[1], select() {}});
   const {id, render, text} = await draw(t, bar());
   assert.match(text(id('players.menu')), /Alexander/);
+  assert.equal(native(id('players.all')).style.flexGrow, 0, 'the list keeps the space beside All');
   view.players = view.players.slice(0, 4);
   await render(bar());
   assert.ok(!id('players.menu'));
   assert.equal(text(id('players.switch.blue')), '2Alexa…');
-  assert.match(label(id('players.switch.blue')), /^Alexander, Seat /);
+  assert.match(label(id('players.switch.blue')), /^Alexander, Position 2 of 4/);
   assert.equal(text(id('players.switch.green')), '3Sol');
-  await act(() => measure(id('players.measure.Alexander'), 50, 16));
-  assert.equal(text(id('players.switch.blue')), '2Alexander');
+
+  // Each takes the width of its name, so the gaps between them are even.
+  // A phone gives every button the same width as soon as `flex` is set.
+  for (const key of ['all', 'switch.blue', 'switch.green']) {
+    const {flex, flexGrow, flexBasis = 'auto', maxWidth} = native(id('players.' + key)).style;
+    assert.deepEqual({flex, flexGrow, flexBasis, maxWidth}, {flex: undefined, flexGrow: 1, flexBasis: 'auto', maxWidth: undefined});
+  }
+
+  // The minimum width of All takes no more of the row than the word itself, about 18 points.
+  const {minWidth, marginLeft, marginRight, paddingLeft, paddingRight} = native(id('players.all')).style;
+  assert.equal(minWidth, 44);
+  assert.ok(minWidth + marginLeft + marginRight <= 18);
+  assert.deepEqual([paddingLeft, paddingRight], [-marginLeft, -marginRight]);
   view.players[1].name = 'martian_researcher_1';
   view.players[2].name = 'martian_researcher_2';
   await render(bar());
@@ -422,7 +434,7 @@ for (const width of [375, 440]) {
       if (p.color === 'blue') {
         assert.ok(name);
         assert.equal(Reflect.get(native(name), 'numberOfLines'), 1);
-        assert.match(label(cell), /^alexandramontgomery, Seat /);
+        assert.match(label(cell), /^alexandramontgomery, Position 2 of 5/);
       }
       return native(cell).style.width;
     });
@@ -441,10 +453,10 @@ test('matching rival names keep distinct endings, labels and board targets', asy
   const {id, tap, text} = await draw(t, h(Seats, {view, player: view.thisPlayer, select: p => visits.push(p.color)}));
   const blue = id('seat.blue');
   const green = id('seat.green');
-  assert.match(label(blue), /^martian_researcher_1, Seat /);
-  assert.match(label(green), /^martian_researcher_2, Seat /);
-  assert.match(text(blue), /^2mar.*…_1/);
-  assert.match(text(green), /^3mar.*…_2/);
+  assert.match(label(blue), /^martian_researcher_1, Position 2 of 5/);
+  assert.match(label(green), /^martian_researcher_2, Position 3 of 5/);
+  assert.match(text(blue), /^2ma.*…_1/);
+  assert.match(text(green), /^3ma.*…_2/);
   assert.notEqual(text(blue).split('…')[1][1], text(green).split('…')[1][1]);
   assert.ok(view.players.every(p => native(id('seat.' + p.color)).style.width >= 44));
   await tap('seat.blue');
@@ -473,7 +485,7 @@ test('accessibility text keeps full labels and a focusable scrolling row', async
   view.players[1].name = 'martian_researcher_1';
   const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer, select() {}}));
   assert.ok(id('cards.overflow'));
-  assert.match(label(id('seat.blue')), /^martian_researcher_1, Seat /);
+  assert.match(label(id('seat.blue')), /^martian_researcher_1, Position 2 of 5/);
   assert.equal(Reflect.get(native(id('cards.seats')), 'snapToInterval'), native(id('seat.blue')).style.width + 2);
 });
 
@@ -717,24 +729,13 @@ test('the player menu drops down below its button and closes without changing th
   await tap(get('[aria-label="Close player list"]'));
   assert.ok(!id('dropdown'));
   assert.deepEqual(visits, []);
-  await tap('players.menu');
-  screen.width = 440;
-  await render(bar());
-  assert.ok(!id('dropdown'));
-});
-
-test('Players reopens the same board from another tab and a second tap returns to All', async t => {
-  const {id, tap} = await draw(t, session(table()));
-  await tap('tab.4');
-  await tap('comparison.row.blue');
-  for (const tab of ['tab.0', 'tab.1', 'tab.2', 'tab.3']) {
-    await tap(tab);
-    await tap('tab.4');
-    assert.ok(id('board.blue') && !id('board.blue').closest('[aria-hidden="true"]'));
-    assert.equal(Reflect.get(native(id('players.all')), 'accessibilityState').selected, false);
+  for (const next of [{fontScale: 1.3}, {width: 440}]) {
+    await tap('players.menu');
+    assert.ok(id('dropdown'));
+    Object.assign(screen, next);
+    await render(bar());
+    assert.ok(!id('dropdown'));
   }
-  await tap('tab.4');
-  assert.equal(Reflect.get(native(id('players.all')), 'accessibilityState').selected, true);
 });
 
 test('Done returns to the expanded board breakdown after search', async t => {

@@ -1,11 +1,11 @@
 import React from 'react';
 import {Text, View} from './Phone';
-import {AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, type GestureResponderEvent, type StyleProp, type ViewStyle} from 'react-native';
+import {AccessibilityInfo, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, type GestureResponderEvent, type LayoutRectangle, type StyleProp, type ViewStyle} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {c, layout, type} from './design';
 import {keepTouch, useTap} from './gameSwipes';
 import {SheetVisibility} from './navigation';
-import {InMenu, Tool} from './UI';
+import {Tool} from './UI';
 import {pressGuard, pressTime} from './turnDraft';
 
 export function focusOn(element: React.ComponentRef<typeof Pressable> | null) {
@@ -103,18 +103,16 @@ export function BottomSheet({label, heading, onClose, closeID, topGap = layout.g
   );
 }
 
-export type Anchor = {x: number; y: number; width: number; height: number};
-
 // Opens a list directly below the control at `anchor`, which stays in view under the shade.
 export function Dropdown({label, anchor, heading, onClose, children}: Pick<OverlayProps, 'heading' | 'onClose' | 'children'> & {
-  label: string; anchor: Anchor;
+  label: string; anchor: LayoutRectangle;
 }) {
   const {bottom} = useSafeAreaInsets();
   return (
     <Overlay heading={heading} onClose={onClose} dismissLabel={'Close ' + label}
       style={{paddingTop: anchor.y + anchor.height, paddingBottom: Math.max(bottom, layout.gutter)}}>
       {close => <ScrollView testID="dropdown" style={[s.dropdown, {marginLeft: anchor.x, width: anchor.width}]} keyboardShouldPersistTaps="handled">
-        <InMenu value>{children(close)}</InMenu>
+        {children(close)}
       </ScrollView>}
     </Overlay>
   );
@@ -131,7 +129,7 @@ export function FilterSheet({title, inlineTitle, onClose, children, footer}: Pro
     <BottomSheet label={title} closeID="filters.close" heading={heading} header={inlineTitle && label} onClose={onClose} footer={footer}>
       {close => <ScrollView style={{flexShrink: 1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         {!inlineTitle && label}
-        <InMenu value>{typeof children === 'function' ? children(close) : children}</InMenu>
+        {typeof children === 'function' ? children(close) : children}
       </ScrollView>}
     </BottomSheet>
   );

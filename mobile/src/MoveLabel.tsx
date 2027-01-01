@@ -7,8 +7,9 @@ export const naturalWidth = Platform.OS === 'web' ? {width: 'max-content'} as ob
 
 export type Bounds = {width: number; height: number};
 
-export function fits(gap?: Bounds, box?: Bounds, extra = 0) {
-  return gap && box && box.width > 0 && box.height > 0 && box.width + extra <= gap.width && box.height <= gap.height;
+/** Whether a measured `box` fits inside a measured `gap`. */
+export function fits(gap?: Bounds, box?: Bounds) {
+  return gap && box && box.width > 0 && box.height > 0 && box.width <= gap.width && box.height <= gap.height;
 }
 
 export function MoveLabel({text, expiresAt, left, right, hand}: {

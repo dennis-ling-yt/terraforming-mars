@@ -1,5 +1,7 @@
 import React from 'react';
 import type {GestureResponderEvent, KeyDownEvent, KeyUpEvent, LayoutChangeEvent, NativeTouchEvent} from 'react-native';
+import {type Cover, CurrentCover, useCoverVisit} from './cover.ts';
+import type {Off} from './UI';
 import {pointerPress, pressContact, pressGuard, pressStart} from './turnDraft.ts';
 
 const intent = 12;
@@ -25,18 +27,27 @@ export function keepTouch(event: GestureResponderEvent) {
   protectedStarts.add(event.nativeEvent);
 }
 
-export function usePressVisit(action?: object | string, covered = false) {
-  const visit = React.useMemo(() => ({live: false}), [covered, action]);
+// With `retire`, a callback saved before something covered the screen stays dead after it returns.
+// That renders the component each time, so only controls that send, pay or undo ask for it.
+export function usePressVisit(action?: object | string, off: Off = false, retire = false) {
+  const covered = !!off;
+  const cover = React.useContext(CurrentCover);
+  const returned = useCoverVisit(retire);
+  const visit = React.useMemo(() => {
+    const state = {shown: false};
+    return {state, get live() {return state.shown && !cover?.covered;}};
+  }, [covered, action, cover, returned]);
   React.useLayoutEffect(() => {
-    visit.live = !covered;
-    return () => {visit.live = false;};
+    visit.state.shown = !covered;
+    return () => {visit.state.shown = false;};
   }, [visit, covered]);
   return visit;
 }
 
-export function useTurnPress(press?: (event: GestureResponderEvent, began?: number) => void, action?: object, covered = false) {
+export function useTurnPress(press?: (event: GestureResponderEvent, began?: number) => void, action?: object, off: Off = false) {
+  const covered = !!off;
   const web = typeof window !== 'undefined' && typeof window.KeyboardEvent === 'function';
-  const visit = usePressVisit(action, covered);
+  const visit = usePressVisit(action, covered, !covered);
   const [pressCanceled, setPressCanceled] = React.useState(false);
   const start = React.useRef<(ReturnType<typeof pressContact> & {visit: typeof visit}) | undefined>(undefined);
   const release = React.useCallback(() => {
@@ -58,8 +69,8 @@ export function useTurnPress(press?: (event: GestureResponderEvent, began?: numb
   }, []);
   React.useLayoutEffect(() => {
     // Keep the original visit so a queued click cannot confirm a choice after returning.
-    if (web && covered && start.current?.keyboard) setPressCanceled(true);
-  }, [covered, web]);
+    if (web && !visit.live && start.current?.keyboard) setPressCanceled(true);
+  }, [visit, web]);
   React.useEffect(() => {
     if (!web) return;
 
@@ -151,6 +162,7 @@ export class Swipes {
   motion?: TabMotion;
   active = true;
   blocked = false;
+  under?: Cover;
   reader = true;
   windowWidth = 0;
   // Highlights the tab under a finger sliding along the bar.
@@ -182,10 +194,10 @@ export class Swipes {
   }
 
   begin = ({nativeEvent: start}: GestureResponderEvent, route = this.page, width?: number, track?: Track) => {
-    if (!this.page || !route || !this.active || this.blocked || this.reader || this.repeat === start.timestamp ||
+    if (!this.page || !route || !this.active || this.blocked || this.under?.covered || this.reader || this.repeat === start.timestamp ||
         start.touches.length !== 1 || start.pageX < 24 || start.pageX > this.windowWidth - 24) return;
     this.drag = {start, route, width: width || this.pageWidth || this.windowWidth,
-      track, state: 'waiting', motion: route === this.page ? this.motion : undefined};
+      track, state: 'waiting', motion: track || route === this.page ? this.motion : undefined};
   };
 
   // A button can still receive a press after a drag inside its bounds.
@@ -265,7 +277,7 @@ export class Swipes {
       const drag = this.drag;
       if (drag?.state !== 'claimed' || !this.matches(nativeEvent, drag, 0)) return;
       if (drag.track) {
-        const under = this.slot(drag, nativeEvent);
+        const under = this.slot(drag.track, drag.route.count, nativeEvent.pageX);
         if (under !== drag.route.index) drag.route.select(under);
         return this.cancel();
       }
@@ -278,16 +290,16 @@ export class Swipes {
     },
   };
 
-  // The tab under the finger, or the nearest one past either end.
-  private slot({track, route}: Drag, {pageX}: NativeTouchEvent) {
-    return track ? Math.max(0, Math.min(route.count - 1, Math.floor((pageX - track.left) / track.step))) : route.index;
+  // Finds the tab under the finger, or the nearest one past either end.
+  private slot({left, step}: Track, count: number, pageX: number) {
+    return Math.max(0, Math.min(count - 1, Math.floor((pageX - left) / step)));
   }
 
-  // A page drag moves the selection with the page. A drag along the bar keeps it under the finger.
+  // Moves the selection with the page, or keeps it under a finger on the bar.
   private follow(drag: Drag, event: NativeTouchEvent) {
     const {track, route, motion} = drag;
     if (!track) return motion?.move(drag.start.pageX - event.pageX);
-    this.hover?.(this.slot(drag, event));
+    this.hover?.(this.slot(track, route.count, event.pageX));
     motion?.follow(Math.max(0, Math.min((route.count - 1) * track.step, event.pageX - track.left - track.step / 2)));
   }
 

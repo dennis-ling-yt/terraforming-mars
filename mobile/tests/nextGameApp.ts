@@ -35,7 +35,7 @@ const hooks = registerHooks({
     return {shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(base + modules[name])};
   },
 });
-const {default: App} = await import('../src/App.tsx');
+export const {default: App} = await import('../src/App.tsx');
 const {AccessibilityInfo} = await import('react-native');
 test.after(() => hooks.deregister());
 
@@ -72,13 +72,18 @@ export async function app(t: TestContext, lobby: object = home) {
     announcements.push(message);
   };
   t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: Date.now()});
-  const calls: {path: string; body: object; signal: AbortSignal; reply: (data: unknown, status?: number) => void}[] = [];
-  t.mock.method(globalThis, 'fetch', (url: string, init: RequestInit) => new Promise<Response>(resolve => {
+  const calls: {path: string; body: object; signal: AbortSignal; reply: (data: unknown, status?: number) => void; fail: () => void}[] = [];
+  t.mock.method(globalThis, 'fetch', (url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
     calls.push({path: new URL(url).pathname, body: JSON.parse(String(init.body)), signal: init.signal!,
-      reply: (data, status = 200) => resolve(Response.json(data, {status}))});
+      reply: (data, status = 200) => resolve(Response.json(data, {status})), fail: () => reject(new Error('Aborted'))});
   }));
   const ui = await draw(t, h(App));
-  const run = (job: () => void) => act(async () => {job(); await settle();});
+  const run = async (job: () => void) => {
+    await act(async () => {job(); await settle();});
+
+    // A finished check cancels the reads it no longer needs.
+    for (const call of calls.filter(call => call.signal.aborted && call.path !== '/changes')) calls.splice(calls.indexOf(call), 1);
+  };
   function take(path: string) {
     const call = calls.shift();
     assert.equal(call?.path, path);

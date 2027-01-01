@@ -435,9 +435,10 @@ test('filtered hands rebalance by count when switching back to By type', async t
   assert.deepEqual(positions.map(p => p.left), [0, 0, 175.5, 175.5]);
 });
 
-for (const [drafted, preludes, suffix] of [
+for (const [drafted, preludes, suffix, corporation] of [
   [2, 0, ' · 2 drafted'],
   [0, 1, ' · 1 starting'],
+  [0, 2, ' · 3 starting', 'Ecoline'],
   [1, 2, ' · 1 drafted · 2 starting'],
 ] as const) {
   test('filtered Hand accounts for its separate groups' + suffix, async t => {
@@ -445,10 +446,11 @@ for (const [drafted, preludes, suffix] of [
     const view = game();
     view.draftedCards = cards(['Windmills', 'Asteroid'].slice(0, drafted));
     view.preludeCardsInHand = cards(['Great Aquifer', 'Donation'].slice(0, preludes));
+    if (corporation) view.pickedCorporationCard = cards([corporation]);
     const {id, tap, text} = await draw(t, h(Play, play(view)));
     await tap('tab.2');
     await tap('filters.tag.animal');
-    const total = 'Hand · ' + (5 + drafted + preludes);
+    const total = 'Hand · ' + (5 + drafted + preludes + (corporation ? 1 : 0));
     assert.equal(text(id('cards.side.hand')), total);
     const count = id('filters.count');
     assert.equal(text(count), '1 of 5 projects' + suffix);
@@ -493,7 +495,7 @@ test('selected tag buttons keep the same highlight when focus moves', async t =>
   await tap('filters.tag.building');
   for (const tag of ['science', 'building']) {
     const control = id('filters.tag.' + tag);
-    assert.equal(native(control).style.borderBottomWidth, 0);
+    assert.equal(native(control).style.borderBottomWidth, undefined);
     assert.ok(control.querySelector('[data-icon="checkmark"]'));
   }
   assert.ok(!id('filters.tag.animal').querySelector('[data-icon="checkmark"]'));

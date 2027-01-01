@@ -1,5 +1,4 @@
-import {playerName} from './computers.ts';
-import {boardKey, boardSeat, playerByColor, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game.ts';
+import {boardKey, boardSeat, fullName, playerByColor, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game.ts';
 
 export function playerState(view: PlayerView, player: PublicPlayer) {
   const phase = view.game.phase;
@@ -31,14 +30,14 @@ export function waitingTitle(view: PlayerView) {
     const others = view.players.filter(p => rival(p) &&
       (phase === 'research' ? p.needsToResearch : p.needsToDraft));
     return others.length
-      ? (phase === 'research' ? 'Choosing cards' : 'Drafting') + ' · ' + others.map(p => playerName(p.name)).join(', ')
+      ? (phase === 'research' ? 'Choosing cards' : 'Drafting') + ' · ' + others.map(p => fullName(view, p)).join(', ')
       : phase === 'research' ? 'Research in progress' : 'Draft in progress';
   }
   if (phase === 'action' || phase === 'preludes') {
     // isActive identifies the turn owner. A card may be waiting for someone else.
     const active = view.players.filter(p => p.isActive);
     const [player] = active;
-    if (active.length === 1 && rival(player) && playerState(view, player) === 'Active') return playerName(player.name) + '’s turn';
+    if (active.length === 1 && rival(player) && playerState(view, player) === 'Active') return fullName(view, player) + '’s turn';
   }
   return 'Waiting for other players';
 }
@@ -99,10 +98,11 @@ export function finalRanking(view: PlayerView) {
     b.victoryPointsBreakdown.total - a.victoryPointsBreakdown.total || b.megacredits - a.megacredits;
   const ordered = [...view.players].sort(incomplete ? (a, b) => seatNumber(a.color) - seatNumber(b.color) : compare);
   return ordered.map(player => {
-    if (incomplete) return {player, rank: undefined, shared: false};
+    const name = fullName(view, player);
+    if (incomplete) return {player, name, rank: undefined, shared: false};
     const tied = ordered.filter(other => player === other || compare(player, other) === 0);
     const rank = ordered.indexOf(tied[0]) + 1;
-    return {player, rank, shared: tied.length > 1};
+    return {player, name, rank, shared: tied.length > 1};
   });
 }
 
@@ -114,11 +114,11 @@ export function tiebreaks(standings: ReturnType<typeof finalRanking>) {
     const tied = standings.filter(({player}) => player.victoryPointsBreakdown.total === total);
     if (tied.length < 2) continue;
     if (tied.length === 2 && tied[0].rank !== tied[1].rank) {
-      const [first, second] = tied.map(row => row.player);
-      notes.push(`${total} VP tie · ${playerName(first.name)} ranks ahead of ${playerName(second.name)}, ${first.megacredits} M€ to ${second.megacredits} M€.`);
+      const [first, second] = tied;
+      notes.push(`${total} VP tie · ${first.name} ranks ahead of ${second.name}, ${first.player.megacredits} M€ to ${second.player.megacredits} M€.`);
       continue;
     }
-    const cash = tied.map(({player}) => playerName(player.name) + ' ' + player.megacredits + ' M€').join(', ');
+    const cash = tied.map(({player, name}) => name + ' ' + player.megacredits + ' M€').join(', ');
     const ranks = new Set(tied.map(row => row.rank));
     const explanation = [
       ranks.size > 1 && 'More M€ breaks the tie.',

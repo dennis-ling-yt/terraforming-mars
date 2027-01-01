@@ -13,7 +13,52 @@ Object.assign(globalThis, {window, document: window.document, screen, react: Rea
   IS_REACT_ACT_ENVIRONMENT: true, requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate});
 window.HTMLElement.prototype.measureLayout = () => {};
 window.HTMLElement.prototype.measureInWindow = (done: (x: number, y: number, width: number, height: number) => void) => done(0, 0, 0, 0);
+
+// A card the filters hide, the closed resource table, the prepared project list and the header during a search
+// stay drawn out of sight. These tests ask what a player can see, unless they name one of the four.
+// One that a player could reach after all counts as seen.
+export const parked = '[data-id="card.parked"]';
+const offstage = ['card.parked', 'stock.closed', 'choice.ready', 'game.header'];
+export const unseen = offstage.map(name => '[data-id="' + name + '"][hidden][aria-hidden="true"]').join();
+for (const type of [window.Element, window.DocumentFragment]) {
+  const all = type.prototype.querySelectorAll;
+  type.prototype.querySelectorAll = function(query: string) {
+    return [...all.call(this, query)].filter((node: Element) => !node.closest(unseen) || offstage.some(name => query.includes(name)));
+  };
+  type.prototype.querySelector = function(query: string) {
+    return this.querySelectorAll(query)[0] ?? null;
+  };
+}
+
+type Fiber = {type: unknown; flags: number; stateNode: unknown; alternate: Fiber | null;
+  child: Fiber | null; sibling: Fiber | null; return: Fiber | null};
+
+// The components that rendered since the list was last emptied, each with the element that holds it.
+export const renders: Array<{name: string; within?: HTMLElement}> = [];
+
+// React reports each commit to this hook. A component that kept its last result has no work flag.
+function collect(fiber: Fiber | null, before: Fiber | null | undefined, within?: HTMLElement) {
+  if (fiber === before) return;
+  for (let next = fiber; next; next = next.sibling) {
+    const type = next.type as {name?: string; type?: {name?: string}; render?: {name?: string}} | string | null;
+    const held = next.stateNode instanceof window.HTMLElement ? next.stateNode as HTMLElement : within;
+    if (type && typeof type !== 'string') {
+      const name = type.name || type.type?.name || type.render?.name;
+      if (name && (!next.alternate || next.flags & 1)) renders.push({name, within});
+    }
+    if (!next.alternate || next.child !== next.alternate.child) collect(next.child, next.alternate?.child, held);
+  }
+}
+Object.assign(globalThis, {__REACT_DEVTOOLS_GLOBAL_HOOK__: {supportsFiber: true, inject: () => 1, onCommitFiberUnmount() {},
+  onPostCommitFiberRoot() {}, onCommitFiberRoot: (_: number, root: {current: Fiber}) => collect(root.current, root.current.alternate)}});
 const {createRoot} = require('react-dom/client');
+
+// As on a phone, a new window or text size renders the components that read it.
+const resized = {readers: new Set<() => void>(), subscribe(read: () => void) {
+  resized.readers.add(read);
+  return () => resized.readers.delete(read);
+}};
+Object.assign(globalThis, {resized});
 const element = `
   const element = kind => p => {
     const style = Object.assign({}, ...[typeof p.style === 'function' ? p.style({}) : p.style].flat(4));
@@ -27,7 +72,9 @@ const element = `
       'data-role': p.accessibilityRole, 'aria-hidden': p['aria-hidden'],
       hidden: style.opacity === 0 || style.display === 'none' || (p['aria-hidden'] && p.pointerEvents === 'none'),
       onClick: p.onPress && (e => {e.stopPropagation(); if (!p.disabled) p.onPress(e);}),
-    }, p.children);
+
+      // As on a phone, a list also draws its refresh control.
+    }, p.refreshControl ? react.createElement(react.Fragment, null, p.children, p.refreshControl) : p.children);
   };
 `;
 const mocks: Record<string, string> = {
@@ -38,11 +85,21 @@ const mocks: Record<string, string> = {
       Platform = {OS:'ios'}, PixelRatio = {get: () => 3}, LayoutAnimation = {configureNext() {}},
       AccessibilityInfo = {sendAccessibilityEvent() {}, isReduceMotionEnabled: async () => false,
         addEventListener: () => ({remove() {}})},
-      StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles, hairlineWidth: 0.5}, useWindowDimensions = () => screen;
+      StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles, hairlineWidth: 0.5}, useWindowDimensions = () => {
+        react.useSyncExternalStore(resized.subscribe, () => [screen.width, screen.height, screen.fontScale].join());
+        return screen;
+      };
   `,
   'react-native-safe-area-context': 'export const useSafeAreaInsets = () => ({top: 20, bottom: 20})',
   '@expo/vector-icons/Ionicons': "export default Object.assign(p => react.createElement('u', {'data-icon':p.name, 'data-color':p.color}), {glyphMap:{flash:1}})",
   'expo-linear-gradient': element + "export const LinearGradient = element('div')",
+  // What the app draws ahead is ready at once, except your own hidden board, which repeats what is on another player's.
+  // A test that sets `ahead` runs the work itself.
+  './afterScreen': `export function afterScreen(work, wait) {
+    if (!globalThis.ahead) return wait > 300 ? undefined : react.startTransition(work);
+    ahead.add(work);
+    return () => ahead.delete(work);
+  }`,
   './boardArt': `export const boardArt = new Proxy({}, {
     get: (_, name) => name, getOwnPropertyDescriptor: (_, name) => name === 'flash' ? undefined : ({configurable:true, enumerable:true, value:''}),
   })`,
@@ -61,23 +118,27 @@ const hooks = registerHooks({
 });
 test.after(() => hooks.deregister());
 
-export async function draw(t: TestContext, node: React.ReactNode) {
-  const root = createRoot(main);
+export async function draw(t: TestContext, node: React.ReactNode, place: HTMLElement = main) {
+  const root = createRoot(place);
   t.after(() => {
     Object.assign(screen, {width: 375, height: 667, fontScale: 1});
     return act(() => root.unmount());
   });
-  const render = (next: React.ReactNode) => act(() => root.render(next));
+  const render = (next: React.ReactNode) => act(() => {
+    resized.readers.forEach(read => read());
+    root.render(next);
+  });
   await render(node);
-  const get = (query: string) => main.querySelector<HTMLElement>(query)!;
+  const get = (query: string) => place.querySelector<HTMLElement>(query)!;
   const id = (name: string) => get('[data-id="' + name + '"]');
   const tap = (target: string | HTMLElement) => act(() => (typeof target === 'string' ? id(target) : target).click());
-  const text = (node: HTMLElement = main) => {
+  const text = (node: HTMLElement = place) => {
     const copy = node.cloneNode(true) as HTMLElement;
-    copy.querySelectorAll('[hidden]').forEach(e => e.remove());
+    copy.querySelectorAll('[hidden], ' + unseen).forEach(e => e.remove());
     return copy.textContent!;
   };
-  return {main, render, get, id, tap, text};
+  const close = () => act(() => root.unmount());
+  return {close, main: place, render, get, id, tap, text};
 }
 
 export function native(element: Element) {

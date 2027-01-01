@@ -1,8 +1,8 @@
-import React, {useContext, useRef, useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {Text, View} from './Phone';
 import {StyleSheet} from 'react-native';
 import {CardDetails, CardRow} from './CardRow';
-import {Covered} from './navigation';
+import {useCloseCovered} from './cover';
 import {Mosaic, useCardGrid, type GridScroll} from './Mosaic';
 import {byType, openingTypes, type BoardCard} from './cardGuide';
 import {cardInfo} from './cards';
@@ -16,6 +16,9 @@ import type {PublicPlayer} from './game';
 type Props = {
   player: PublicPlayer;
   cards: Array<BoardCard>;
+
+  // The cards the filters hide.
+  hidden?: Array<BoardCard>;
   grouped: boolean;
   separateOpening?: boolean;
   own?: boolean;
@@ -25,7 +28,6 @@ type Props = {
   scroll?: GridScroll;
   memory?: {reader?: string; openingCollapsed?: boolean};
   onTag?: (tag: string) => void;
-  shortcut?: (name: string) => React.ComponentProps<typeof CardRow>['shortcut'];
 };
 
 function openingLabel(player: PublicPlayer) {
@@ -40,7 +42,7 @@ function openingLabel(player: PublicPlayer) {
   return parts.join(' · ');
 }
 
-export function Tableau({player, cards, grouped, separateOpening, own, controls, shortcut, onTag, scroll, memory, roster, filtered}: Props) {
+export function Tableau({player, cards, hidden = [], grouped, separateOpening, own, controls, onTag, scroll, memory, roster, filtered}: Props) {
   const [collapsed, setCollapsed] = useState(memory?.openingCollapsed ?? false);
   // A filtered result should never disappear behind a previous collapse.
   const expanded = !roster || filtered || !collapsed;
@@ -51,13 +53,16 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
   const ordered = grouped ? byType(cards) : separateOpening ? byType(cards, openingTypes) : cards;
   const start = separateOpening ? ordered.filter(item => openingTypes.includes(item.info.type)) : [];
   const played = start.length ? ordered.slice(start.length) : ordered;
+  const parked = separateOpening ? hidden.filter(item => !openingTypes.includes(item.info.type)) : hidden;
   const summary = useCardGrid(start.length);
-  const grid = useCardGrid(played.length);
+  const grid = useCardGrid(played.length, false, undefined, parked.length);
   const [open, setOpen] = useState<{name: string; color: string} | undefined>(() =>
     memory?.reader && (!own || roster) ? {name: memory.reader, color: player.color} : undefined);
   const shown = open?.color === player.color ? cards.find(({card}) => card.name === open?.name) : undefined;
   const left = useRef(false);
-  if ((useContext(Covered) || !shown) && open) setOpen(undefined);
+  const show = React.useCallback((name: string) => setOpen({name, color: player.color}), [player.color]);
+  if (!shown && open) setOpen(undefined);
+  useCloseCovered(!!shown, () => setOpen(undefined));
   React.useLayoutEffect(() => {
     if (memory) memory.reader = !own || roster ? shown?.card.name : undefined;
   }, [memory, own, roster, shown?.card.name]);
@@ -73,9 +78,9 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
       <Text style={type.strong}>{count}</Text>
     </View>
   ));
-  function draw({card, status}: BoardCard, {width, measurements}: typeof grid) {
+  function draw({card, status}: BoardCard, {width, measurements}: typeof grid.parked) {
     return <CardRow key={card.name} card={card} played onTag={onTag} actionStatus={status} width={width} measurements={measurements}
-      detail={{open: card === shown?.card, show: () => setOpen({name: card.name, color: player.color}), left}} />;
+      detail={{open: card === shown?.card, show, left}} />;
   }
   const heading = <Text accessibilityRole="header" style={s.heading}>
     Played · {played.length === total ? total : played.length + ' of ' + total}
@@ -102,14 +107,16 @@ export function Tableau({player, cards, grouped, separateOpening, own, controls,
   return (
     <View style={[s.board, roster && s.roster]}>
       {!!sources.length && <Text style={type.small}>All projects · {sources.map(effect =>
-        effect.name + ' −' + effect.amount + ' M€').join(' · ')}. See each card for its total.</Text>}
+        effect.name + ' −' + effect.amount + ' M€').join(' · ')}</Text>}
       {beforeTools && opening}
       {controls ? controls(roster ? toolLabel : undefined) :
         <View style={s.tags}>{totals}</View>}
       {!beforeTools && opening}
       {!beforeTools && separateOpening && !!played.length && heading}
-      {!!played.length && <Mosaic grid={grid} scroll={scroll}>{played.map(item => draw(item, grid))}</Mosaic>}
-      {shown && <CardDetails card={shown.card} played actionStatus={shown.status} shortcut={shortcut?.(shown.card.name)}
+      {played.length + parked.length > 0 && <Mosaic grid={grid} scroll={played.length ? scroll : undefined} parked={parked.map(item => draw(item, grid.parked))}>
+        {played.map(item => draw(item, grid))}
+      </Mosaic>}
+      {shown && <CardDetails card={shown.card} played actionStatus={shown.status}
         left={left} onClose={() => setOpen(undefined)} />}
     </View>
   );

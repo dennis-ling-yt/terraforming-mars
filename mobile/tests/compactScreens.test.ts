@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {setImmediate as settle} from 'node:timers/promises';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
@@ -107,7 +108,7 @@ test('an unfiltered board puts tools beside the totals without repeating the boa
 });
 
 test('a city link centers the symbol beside the word and keeps the full tap area', async t => {
-  const {get} = await draw(t, h(ActivityLine, {entry: {text: 'Placed a city', timestamp: 1, private: false}, visible: true, placement: {tile: 2, open() {}}}));
+  const {get} = await draw(t, h(ActivityLine, {entry: {text: 'Placed a city', timestamp: 1, private: false}, placement: {tile: 2, open() {}}}));
   const button = get('[aria-label="Show city on Mars"]');
   assert.equal(native(button).style.minHeight, layout.tap);
   assert.equal(native(button).style.flexDirection, 'row');
@@ -187,6 +188,13 @@ test('board search clears the floating tabs after the keyboard shortens the view
   const {id, tap} = await draw(t, h(CardList, {mode: 'played', draft: {}, view, cards: view.thisPlayer.tableau, scroll}));
   await tap('filters.search');
   assert.ok(shown);
+
+  // The list gets its new height just after the keyboard reports itself.
+  const show = (height: number) => act(async () => {
+    shown?.();
+    viewport = height;
+    await settle();
+  });
   let focused = true;
   Object.assign(id('filters.query'), {
     isFocused: () => focused,
@@ -196,16 +204,14 @@ test('board search clears the floating tabs after the keyboard shortens the view
       done(0, 220, 230, 44);
     },
   });
-  shown();
+  await show(viewport);
   assert.ok(positions[0] >= 216 && positions[0] <= 220);
-  viewport = 80;
-  shown();
+  await show(80);
   assert.equal(focused, true);
   assert.equal(positions.pop(), 219);
-  viewport = 104;
-  shown();
+  await show(104);
   assert.equal(focused, false);
-  shown();
+  await show(viewport);
   assert.equal(positions.length, 1);
   await tap('filters.done');
   assert.equal(shown, undefined);

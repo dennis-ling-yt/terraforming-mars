@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
 import {startPilot} from './stack.mjs';
 
+// The first cards that every opening choice allows.
+export const opening = ({waitingFor}) => ({type: 'initialCards', responses:
+  waitingFor.options.map(o => ({type: 'card', cards: o.cards.slice(0, o.min).map(c => c.name)}))});
+
 export async function group(t, names = ['west', 'east', 'south'], entry = 'test/qa-recovery-worker.mjs', {pilot = false, nativeDeal} = {}) {
   const invite = 'north';
   const stack = await startPilot({entry, nativeDeal,

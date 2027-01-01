@@ -1,7 +1,9 @@
 import {cardShortcut, type CardSection} from './cardGuide.ts';
 import {fundingTitle} from './goalRules.ts';
 import type {Draft} from './decisions.ts';
-import {messageText, type Action, type PlayerView, type Prompt, type PublicPlayer, type Space} from './game.ts';
+import type {Action, PlayerView, Prompt, PublicPlayer, Space} from './game.ts';
+import {cardName} from './game.ts';
+import {promptTitle} from './promptWords.ts';
 
 export type Preview = {
   spaces?: Space[];
@@ -14,7 +16,9 @@ export type Preview = {
 // replaying the exact same choices against the same turn.
 export function previewRecovery(status?: number) {
   if (status === 401) return 'signin';
-  if (status === 409) return 'refresh';
+
+  // Reading the game again finds out whether the service still shows it, and closes it if not.
+  if (status === 403 || status === 404 || status === 409) return 'refresh';
   if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) return 'revise';
   return 'retry';
 }
@@ -32,12 +36,12 @@ export function needsPreview(plan: Plan) {
   return plan.steps.length < plan.actions.length;
 }
 
-export function selectedAction(prompt: Prompt, draft: Draft) {
+export function selectedAction(prompt: Prompt, draft: Draft, view: PlayerView) {
   if (prompt.type === 'or' && draft.index !== undefined && prompt.options?.[draft.index]) {
     const option = prompt.options[draft.index];
-    return draft.children?.[draft.index]?.cards?.[0] || fundingTitle(prompt.options, option, messageText(option.title));
+    return cardName(draft.children?.[draft.index]?.cards?.[0] ?? '') || fundingTitle(prompt.options, option, promptTitle(option, view));
   }
-  return draft.cards?.[0] || messageText(prompt.title);
+  return draft.cards?.[0] || promptTitle(prompt, view);
 }
 
 export function cardRoute(view: PlayerView, from: CardSection, name: string, current: Draft) {
@@ -51,7 +55,7 @@ export function cardRoute(view: PlayerView, from: CardSection, name: string, cur
   const occupied = current.index !== undefined && (!sameMenu || !!selected);
   const route: Route = {
     name, from, resume, draft: resume ? current : fresh.draft,
-    conflict: !resume && occupied ? selectedAction(view.waitingFor, current) || 'current move' : undefined,
+    conflict: !resume && occupied ? selectedAction(view.waitingFor, current, view) || 'current move' : undefined,
   };
   return {label: resume ? 'Resume ' + name : fresh.label, route};
 }

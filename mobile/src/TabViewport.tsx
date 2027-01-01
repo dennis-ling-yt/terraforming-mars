@@ -4,10 +4,7 @@ import {Platform, View, type ViewStyle} from 'react-native';
 export const tabGap = 12;
 
 // Clip scrolling content above the tabs without changing list measurements or return offsets.
-// Set `under` to let it continue beneath them.
-export function TabViewport({clearance, children, finding, under}: {
-  clearance: number; children: React.ReactNode; finding?: boolean; under?: boolean;
-}) {
+export function TabViewport({clearance, children, finding}: {clearance: number; children: React.ReactNode; finding?: boolean}) {
   const [bounds, setBounds] = React.useState<{maxHeight: number; marginTop: number}>();
   React.useLayoutEffect(() => {
     if (!finding || Platform.OS !== 'web' || !window.visualViewport) return;
@@ -23,7 +20,7 @@ export function TabViewport({clearance, children, finding, under}: {
       viewport.removeEventListener('scroll', fit);
     };
   }, [finding]);
-  const inset = !under && clearance > tabGap ? clearance - tabGap + 4 : 0;
+  const inset = clearance > tabGap ? clearance - tabGap + 4 : 0;
 
   // A hidden Web overflow area can scroll itself when Safari focuses a descendant.
   const overflow = Platform.OS === 'web' ? 'clip' as ViewStyle['overflow'] : 'hidden';

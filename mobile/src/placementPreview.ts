@@ -109,17 +109,25 @@ function previewFor(view: PlayerView, offer: PlacementOffer, space: Space) {
   return {tileType, income, scores, affected, contributors: [...contributors]};
 }
 
+// The engine pays no placement bonus while the World Government acts.
+export function withholdsBonus(view: PlayerView) {
+  return view.game.phase === 'solar' || Array.isArray(view.placements) && view.placements.some(offer => offer?.bonuses === false);
+}
+
 export function placementSelection(view: PlayerView, prompt: Prompt, draft: Draft) {
   if (prompt.type !== 'space' || !Array.isArray(prompt.spaces) || !decide(view, prompt, draft).response) return;
   const space = view.game.spaces.find(s => s.id === draft.value);
   if (!space) return;
 
+  // A claim only reserves the space. Its bonus comes with the tile.
+  const withheld = prompt.title === 'Select space for claim' || withholdsBonus(view);
+
   if (!Array.isArray(view.placements) || !unique(prompt.spaces) || !view.requestId ||
       view.thisPlayer.isActive !== true || !viewerSeat(view) || view.game.gameOptions.boardName !== 'Tharsis' ||
-      !['action', 'preludes', 'production', 'solar'].includes(view.game.phase)) return {space, preview: undefined};
+      !['action', 'preludes', 'production', 'solar'].includes(view.game.phase)) return {space, preview: undefined, unpaid: withheld};
 
   const offers = view.placements.filter(offer => offer && matches(view.waitingFor, offer.path, prompt));
   const preview = offers.length === 1 && sameOrder(offers[0].spaces, prompt.spaces)
     ? previewFor(view, offers[0], space) : undefined;
-  return {space, preview};
+  return {space, preview, unpaid: preview ? !preview.income : withheld};
 }

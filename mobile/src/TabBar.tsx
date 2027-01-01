@@ -1,14 +1,13 @@
 import React, {useRef, useState} from 'react';
 import * as RN from 'react-native';
-import type {ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {LinearGradient} from 'expo-linear-gradient';
 import {c, layout, phoneScale, size} from './design';
 import {GameSwipes, keepTouch} from './gameSwipes';
 import {preference} from './navigation';
 import {Text, View} from './Phone';
-import {stockInert} from './StockTable';
-import {Control} from './UI';
+import {contentWidth} from './presentation';
+import {type StockState, UnderStock} from './StockTable';
+import {Control, type Off} from './UI';
 
 const {AccessibilityInfo, Platform, StyleSheet, useWindowDimensions} = RN;
 
@@ -22,15 +21,15 @@ export const tabs = [
 
 // Space between the bar and its selection on every side, so both curves share a center.
 const inset = 4;
-const spring = {stiffness: 420, damping: 34, mass: 1, useNativeDriver: true};
+type Grip = {finger: number; held?: boolean};
+const pace = {duration: 220, useNativeDriver: true};
 
 function useTabMotion(index: number, step: number) {
   const swipes = React.useContext(GameSwipes);
   const [motion, setMotion] = useState(false);
   React.useEffect(() => {
     const api = RN.Animated;
-    if (!api?.View || typeof api.Value !== 'function' || typeof api.spring !== 'function' ||
-        typeof api.Value.prototype?.interpolate !== 'function') return;
+    if (!api?.View || typeof api.Value !== 'function' || typeof api.timing !== 'function' || typeof api.add !== 'function') return;
     return preference('reduceMotionChanged', AccessibilityInfo?.isReduceMotionEnabled, value => setMotion(value === false));
   }, []);
   const x = index * step;
@@ -39,26 +38,25 @@ function useTabMotion(index: number, step: number) {
 
     // Closes the gap between the selected tab and a finger that lands on another one.
     catchUp: new RN.Animated.Value(0),
-    held: new RN.Animated.Value(0),
   } : undefined, [motion, step]);
   const target = useRef<{values: typeof values; x: number}>(undefined);
   React.useLayoutEffect(() => {
     if (!values) return;
-    const {position, catchUp, held} = values;
-    let slide: RN.Animated.CompositeAnimation | undefined;
+    const {position, catchUp} = values;
+    const running: {slide?: RN.Animated.CompositeAnimation; chase?: RN.Animated.CompositeAnimation} = {};
+    let grip: Grip | undefined;
     let drag: {from?: number; distance: number; last?: number} | undefined;
-    let sliding = false;
-    const settle = () => {
-      const next = RN.Animated.spring(position, {...spring, toValue: x});
-      slide = next;
+    const glide = (key: keyof typeof running, value: RN.Animated.Value, toValue: number) => {
+      const next = running[key] = RN.Animated.timing(value, {...pace, toValue});
       next.start(() => {
-        if (slide === next) slide = undefined;
+        if (running[key] === next) running[key] = undefined;
       });
     };
-    const release = () => {
-      if (!sliding) return;
-      sliding = false;
-      RN.Animated.spring(held, {...spring, toValue: 0}).start();
+    const settle = () => glide('slide', position, x);
+    const close = () => glide('chase', catchUp, 0);
+    const stop = (key: keyof typeof running) => {
+      running[key]?.stop();
+      running[key] = undefined;
     };
     const follow = () => {
       if (drag?.from === undefined) return;
@@ -77,10 +75,9 @@ function useTabMotion(index: number, step: number) {
         if (drag) {
           drag.distance = distance;
         } else {
-          const running = slide;
-          running?.stop();
-          slide = undefined;
-          if (running && typeof position.stopAnimation === 'function') {
+          const sliding = running.slide;
+          stop('slide');
+          if (sliding) {
             const pending = {distance};
             drag = pending;
 
@@ -97,80 +94,65 @@ function useTabMotion(index: number, step: number) {
         follow();
       },
       follow(finger) {
-        if (!sliding) {
-          sliding = true;
-          slide?.stop();
-          slide = undefined;
-          catchUp.setValue(x - finger);
-          RN.Animated.spring(catchUp, {...spring, toValue: 0}).start();
-          RN.Animated.spring(held, {...spring, toValue: 1}).start();
+        if (grip) {
+          grip.finger = finger;
+          if (grip.held) position.setValue(finger);
+          return;
         }
-        position.setValue(finger);
+        const taken: Grip = {finger};
+        grip = taken;
+        const hold = (from: number) => {
+          if (grip !== taken) return;
+          taken.held = true;
+          catchUp.setValue(from - taken.finger);
+          close();
+          position.setValue(taken.finger);
+        };
+        if (!running.slide && !running.chase) return hold(x);
+
+        // Take the bubble from where it is now, which can be between two tabs.
+        stop('slide');
+        stop('chase');
+        catchUp.stopAnimation(gap => {
+          if (grip === taken) position.stopAnimation(at => hold(at + gap));
+        });
       },
       finish(changing) {
-        if (!drag && !sliding) return;
-        drag = undefined;
-        release();
+        if (!drag && !grip) return;
+        if (grip && !grip.held) close();
+        drag = grip = undefined;
         if (!changing) settle();
       },
       snap() {
-        if (sliding) {
-          sliding = false;
-          catchUp.setValue(0);
-          held.setValue(0);
-        } else if (!drag && !slide) return;
-        drag = undefined;
-        slide?.stop();
-        slide = undefined;
+        if (!drag && !running.slide && !grip && !running.chase) return;
+        drag = grip = undefined;
+        stop('chase');
+        catchUp.setValue(0);
+        stop('slide');
         position.setValue(x);
       },
     };
     return () => {
-      drag = undefined;
-      release();
-      slide?.stop();
+      drag = grip = undefined;
+      stop('slide');
       if (swipes) swipes.motion = undefined;
     };
   }, [values, x, step, swipes]);
   return React.useMemo(() => {
-    const position = values?.position;
-    const between = (most: number) => position?.interpolate({
-      inputRange: Array.from({length: 2 * tabs.length - 1}, (_, i) => i * step / 2),
-      outputRange: Array.from({length: 2 * tabs.length - 1}, (_, i) => i % 2 ? most : 1), extrapolate: 'clamp',
-    }) ?? 1;
-    const grow = (most: number) => values?.held.interpolate({inputRange: [0, 1], outputRange: [1, most], extrapolate: 'clamp'}) ?? 1;
-    return {
-      lift: tabs.map((_, i) => position?.interpolate({
-        inputRange: [(i - 1) * step, (i - 0.25) * step, i * step, (i + 0.25) * step, (i + 1) * step],
-        outputRange: [0, -2, 0, -2, 0], extrapolate: 'clamp',
-      }) ?? 0),
-      bar: [{scale: grow(1.02)}],
+    if (!values) return;
+    const range = [0, (tabs.length - 1) * step];
 
-      // The selection stretches between tabs and swells past the bar under a finger.
-      pill: [{translateX: position ?? x}, ...(values ? [{translateX: values.catchUp}] : []),
-        {scaleX: between(1.12)}, {scaleY: between(0.94)}, {scale: grow(1.16)}],
-    };
-  }, [values, step, values ? 0 : x]);
+    // A finger that turns back toward the end of the bar can outrun the gap that is still closing.
+    return [{translateX: RN.Animated.add(values.position, values.catchUp).interpolate({inputRange: range, outputRange: range, extrapolate: 'clamp'})}];
+  }, [values, step]);
 }
 
-// Dims content as it scrolls beneath the floating tabs.
-export function TabFade({height}: {height: number}) {
-  return <LinearGradient testID="game.fade" pointerEvents="none" colors={[c.bg + '00', c.bg + 'e6']} locations={[0, 0.6]}
-    style={{position: 'absolute', left: 0, right: 0, bottom: 0, height}} />;
-}
+export const tabBarHeight = (width: number, fontScale: number) => Math.max(52, Math.round(56 * phoneScale(width)), 26 + 13.5 * fontScale);
 
-function useSolid() {
-  const [solid, setSolid] = useState(false);
-  React.useEffect(() => preference('reduceTransparencyChanged', AccessibilityInfo?.isReduceTransparencyEnabled, setSolid), []);
-  return solid;
-}
-
-export function TabBar({tab, bottom, height, visit, hidden, inert, busy, pending, onHeight, onPress}: {
-  tab: number; bottom: number; height: number; visit: {live: boolean};
-  hidden: boolean; inert: boolean; busy: boolean;
-  // True when a decision has arrived since Turn was last open.
-  pending: boolean;
-  onHeight: (height: number) => void; onPress: (tab: number) => void;
+// The bar draws again only for its own tab, size and turn mark.
+export const TabBar = React.memo(function TabBar({table, tab, bottom, searching, busy, pending, visit, select, onHeight}: {
+  table: StockState; tab: number; bottom: number; searching: boolean; busy: Off; pending: boolean;
+  visit: React.ComponentProps<typeof Control>['visit']; select: (tab: number) => void; onHeight: (height: number) => void;
 }) {
   const swipes = React.useContext(GameSwipes);
   const {width, fontScale} = useWindowDimensions();
@@ -182,10 +164,10 @@ export function TabBar({tab, bottom, height, visit, hidden, inert, busy, pending
     return () => {swipes.hover = undefined;};
   }, [swipes]);
   const index = tabs.findIndex(([id]) => id === tab);
-  const motion = useTabMotion(index, hidden ? 0 : measured);
-  const solid = useSolid();
-  const Moving = RN.Animated?.View ?? View;
-  const step = measured || (Math.min(width, layout.maxWidth) - 2 * (layout.gutter + inset)) / tabs.length;
+  const pill = useTabMotion(index, searching ? 0 : measured);
+  const Pill = RN.Animated?.View ?? View;
+  const scale = phoneScale(width);
+  const step = measured || (contentWidth(width) - 2 * inset) / tabs.length;
   const room = step - 16;
 
   // Web ignores adjustsFontSizeToFit. Let the wider of Players and History size the row.
@@ -193,55 +175,51 @@ export function TabBar({tab, bottom, height, visit, hidden, inert, busy, pending
   const [historyWidth, setHistoryWidth] = useState(0);
   const labelWidth = Math.max(playersWidth, historyWidth);
   const fit = labelWidth > room ? {transform: [{scale: room / labelWidth}]} : undefined;
-
-  const caption = Math.min(size.small * fontScale, size.body, room / (3.6 * phoneScale(width)));
-  return <Moving ref={stockInert(inert)} testID="game.tabs" pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden || inert}
-    style={[s.bar, solid ? s.solid : s.glass, {bottom, transform: motion.bar}, hidden && {opacity: 0}]} onLayout={event => {
+  const caption = Math.min(size.compact * fontScale, 15, step / (5.2 * scale));
+  const tabHeight = tabBarHeight(width, fontScale);
+  return <UnderStock table={table} hidden={searching} testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'}
+    style={[s.bar, {bottom}, searching && {opacity: 0}]} onLayout={event => {
       const {width, height} = event.nativeEvent.layout;
       swipes?.interrupt();
       setMeasured((width - 2 * inset) / tabs.length);
       onHeight(height);
     }} onTouchStart={swipes && (event => {
       keepTouch(event);
-      swipes.begin(event, swipes.page, undefined, {left: layout.gutter + inset, step});
+      const page = swipes.page && {...swipes.page, select: (i: number) => select(tabs[i][0])};
+      swipes.begin(event, page, undefined, {left: (width - tabs.length * step) / 2, step});
     })}>
-    <Moving testID="game.pill" pointerEvents="none" aria-hidden
-      style={[s.pill, {width: step, transform: hidden ? [{translateX: index * step}] : motion.pill}]} />
+    <Pill testID="game.pill" pointerEvents="none" aria-hidden
+      style={[s.pill, {width: step, transform: pill ?? [{translateX: index * step}]}]} />
     {tabs.map(([i, name, icon], index) => {
-      const selected = !hidden && tab === i;
-      const disabled = hidden || (i === 3 && busy);
-      const color = !hidden && (hovered === undefined ? selected : hovered === index) ? c.cyan : c.muted;
+      const selected = !searching && tab === i;
+      const disabled = searching || i === 3 && busy;
+      const color = !searching && (hovered === undefined ? selected : hovered === index) ? c.cyan : c.muted;
       const waiting = i === 0 && pending;
       return <Control key={name} testID={`tab.${i}`} accessibilityRole="tab" visit={visit}
         accessibilityLabel={waiting ? 'Your turn' : name}
         accessibilityState={{selected}} disabled={disabled}
-        onPress={() => onPress(i)}
-        style={[s.tab, {minHeight: height}, disabled && {opacity: 0.55}]}>
-        <Moving pointerEvents="none" style={[s.content, {transform: [{translateY: motion.lift[index]}]}]}>
-          <Ionicons name={icon} size={24} color={color} />
+        onPress={() => select(i)}
+        style={[s.tab, {minHeight: tabHeight}, disabled === true && {opacity: 0.55}]}>
+        <View pointerEvents="none" style={s.content}>
+          <Ionicons name={icon} size={Math.round(20 * scale)} color={color} />
           <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}
             onLayout={Platform.OS === 'web' && (i === 4 || i === 3) ? event => {
               const update = i === 4 ? setPlayersWidth : setHistoryWidth;
               update(event.nativeEvent.layout.width);
             } : undefined}
-            style={[{color, fontSize: caption, fontWeight: '600'}, fit]}>{name}</Text>
+            style={[{color, fontSize: caption, fontWeight: '500'}, fit]}>{name}</Text>
           {waiting && <View style={s.pending} />}
-        </Moving>
+        </View>
       </Control>;
     })}
-  </Moving>;
-}
+  </UnderStock>;
+});
 
 const s = StyleSheet.create({
   bar: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row', paddingHorizontal: inset,
-    borderRadius: 50, boxShadow: c.glassRim + ', ' + c.glassShadow},
-  solid: {backgroundColor: c.panel},
-
-  // iOS and Android cannot blur what is behind a view here, so their bar lets less of it through.
-  glass: Platform.OS === 'web' ? {backgroundColor: c.blurredGlass, backdropFilter: 'blur(20px) saturate(180%)'} as ViewStyle :
-    {backgroundColor: c.glass},
-  pill: {position: 'absolute', top: inset, bottom: inset, left: inset, borderRadius: 50, backgroundColor: c.lens, boxShadow: c.glassRim},
+    borderRadius: 50, backgroundColor: c.panel},
+  pill: {position: 'absolute', top: inset, bottom: inset, left: inset, borderRadius: 50, backgroundColor: c.revisionSurface},
   tab: {flex: 1, justifyContent: 'center'},
-  content: {alignItems: 'center', gap: 1, marginHorizontal: Platform.OS === 'web' ? -4 : 0},
-  pending: {position: 'absolute', top: 0, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},
+  content: {alignItems: 'center', gap: 2, marginHorizontal: Platform.OS === 'web' ? -4 : 0},
+  pending: {position: 'absolute', top: 6, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},
 });

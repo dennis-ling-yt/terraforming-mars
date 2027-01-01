@@ -14,11 +14,11 @@ async function setup(t) {
   return {api, stack, fixture};
 }
 
-async function projects(t, draft = true) {
+async function projects(t, draft = true, fastMode) {
   const {api, stack, fixture} = await setup(t);
   await api(1, 'preferences', {reminder: 12, sleep: false, zone: 'UTC'});
   await api(1, 'simulation', {enabled: true, zone: 'UTC'});
-  const {id} = await api(0, 'create', {title: projectTable, friends: ['luna'], draft});
+  const {id} = await api(0, 'create', {title: projectTable, friends: ['luna'], draft, fastMode});
   const at = (ms, options) => fixture(id, {at: start + ms, ...options});
   const view = seat => api(seat, 'view', {id, supportsStackRanking: draft === 'stack'});
   const step = async revision => {
@@ -113,6 +113,25 @@ test('separate confirmations each count and an optional draft change leaves the 
   assert.deepEqual(times(await at(210)), [
     {elapsedMs: 90, responses: 7},
     {elapsedMs: 50, responses: 4, startedAt: start + 110},
+  ]);
+});
+
+test('a Fast mode turn whose first action asks a question is three answers and one wait', async t => {
+  const {api, id, at, step, view} = await projects(t, true, true);
+  const before = times(await at(80));
+  for (const revision of [6, 7]) {
+    const {seat, move} = await step(revision);
+    assert.equal(seat, 0);
+    await api(0, 'move', move);
+  }
+  assert.deepEqual(times(await at(90)), [{...before[0], responses: before[0].responses + 2}, before[1]]);
+  const {waitingFor} = await view(0);
+  assert.equal(waitingFor.title, 'Take your next action');
+  assert.ok(!waitingFor.options.some(o => o.title === 'End Turn'));
+  await api(0, 'move', (await step(8)).move);
+  assert.deepEqual(times(await at(100)), [
+    {elapsedMs: before[0].elapsedMs + 10, responses: before[0].responses + 3},
+    {...before[1], startedAt: start + 90},
   ]);
 });
 

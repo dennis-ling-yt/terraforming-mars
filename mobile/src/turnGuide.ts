@@ -55,6 +55,8 @@ export function turnAction(menu: Prompt, option: Prompt) {
 
 export type TurnAction = NonNullable<ReturnType<typeof turnAction>>;
 
+export const fastModeRule = 'Take two actions every turn, or pass for the generation.';
+
 // The mobile ruleset uses Tharsis. Keep the client independent of server imports.
 // Compare these values against the engine in turnGuide.test.ts.
 export const limits = {temperature: 8, oxygenLevel: 14, oceans: 9};

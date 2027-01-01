@@ -27,6 +27,27 @@ function play(view: PlayerView, options: Partial<React.ComponentProps<typeof Pla
     onPreviewFailure: unexpected, ...options});
 }
 
+for (const [tab, lines, bottom, expected] of [
+  ['Turn', 48, 155, 8],
+  ['Players', 61, 109, 0],
+] as const) {
+  test('the first row under the header line has the space of every other row on ' + tab, async t => {
+    Object.assign(screen, {width: 440, fontScale: 1});
+    const {id, tap} = await draw(t, play(fixture(3)));
+    if (tab === 'Players') await tap('tab.4');
+    await act(() => {
+      measure(id('game.header'), 440, bottom);
+      measure(id('game.stockLines'), 408, lines);
+    });
+    await tap('game.stock');
+    const list = id('stock.table').lastElementChild!;
+    const top = (color: string) => native(id('stock.row.' + color)).style.paddingTop;
+    const spare = top('yellow') - top('blue') - native(list).style.marginTop;
+    assert.ok(Math.abs(spare - expected) < 1, String(spare));
+    assert.equal(native(id('stock.table')).style.top, bottom);
+  });
+}
+
 for (const count of [2, 3, 4, 5]) {
   test('stock stays mounted and scores open public resources for ' + count + ' players', async t => {
     Object.assign(screen, {width: count % 2 ? 375 : 440, fontScale: count > 3 ? 1.6 : 1});
@@ -45,7 +66,7 @@ for (const count of [2, 3, 4, 5]) {
     assert.match(stock.getAttribute('aria-label')!, /Close resource table/);
     assert.match(text(table), /Northern_Observatory_1/);
     assert.doesNotMatch(text(table), /83|VP|undefined|NaN/);
-    assert.match(id('stock.row.blue').getAttribute('aria-label')!, /stock 43, production -1.*Heat, stock unavailable, production unavailable/);
+    assert.match(id('stock.row.blue').getAttribute('aria-label')!, /Position 2 of \d.*stock 43, production -1.*Heat, stock unavailable, production unavailable/);
     await tap('stock.dismiss');
     assert.ok(!id('stock.table'));
     await tap(stock);
@@ -170,7 +191,7 @@ test('the Players disclosure takes taps above the switcher and the open table', 
     assert.equal(!!id('stock.table'), open);
   }
   await tap('tab.0');
-  assert.equal(native(id('game.header')).style.zIndex, undefined);
+  assert.equal(native(id('game.header')).style.zIndex, 1);
   assert.equal(Reflect.get(native(id('game.disclosure')), 'pointerEvents'), 'none');
 });
 
@@ -187,31 +208,23 @@ for (const count of [4, 5]) {
     for (const player of view.players) assert.ok(id('players.switch.' + player.color));
   });
 
-  test(`each of ${count} player buttons keeps 44 pt clear beside the disclosure at 375 pt`, async t => {
+  test(`each of ${count} player buttons keeps its size below the disclosure at 375 pt`, async t => {
     Object.assign(screen, {width: 375, fontScale: 1});
     const view = fixture(count);
     for (const [i, player] of view.players.entries()) player.name = 'P' + i;
     const {id, tap} = await draw(t, play(view));
     await tap('tab.4');
     assert.ok(!id('players.menu'));
-    const rail = native(id('players.switcher')).style;
-    const all = native(id('players.all')).style.maxWidth;
     const disclosure = native(id('game.disclosure'));
     assert.equal(Reflect.get(disclosure, 'pointerEvents'), 'box-none');
-    const iconSize = Reflect.get(disclosure, 'children').props.size;
-    const iconLeft = (screen.width - iconSize) / 2;
-    const iconRight = iconLeft + iconSize;
 
-    // Phone scales the 1 pt gap on narrower screens.
-    for (const gap of [1, rail.gap]) {
-      const width = (screen.width - 2 * rail.marginHorizontal - all - count * gap) / count;
-      for (const [i, player] of view.players.entries()) {
-        assert.ok(id('players.switch.' + player.color));
-        const left = rail.marginHorizontal + all + gap + i * (width + gap);
-        const right = left + width;
-        const clear = Math.max(Math.min(right, iconLeft) - left, right - Math.max(left, iconRight));
-        assert.ok(clear >= 44, player.color + ' has ' + clear + ' pt clear');
-      }
+    // Only the arrow itself takes touches. The buttons are as wide as their names, so it can stand over any of them.
+    const {height, bottom} = disclosure.style;
+    const reach = (Reflect.get(disclosure, 'children').props.size - height) / 2 - bottom;
+    for (const player of view.players) {
+      const {minWidth, minHeight} = native(id('players.switch.' + player.color)).style;
+      assert.ok(minWidth >= 44 && minHeight >= 44);
+      assert.ok(minHeight - reach >= 36, player.color + ' has ' + (minHeight - reach) + ' pt below the arrow');
     }
   });
 }
@@ -236,6 +249,8 @@ test('the disclosure sits on the divider away from Heat and the horizontal overf
     assert.equal(style.marginLeft, -style.width / 2);
     assert.equal(style.bottom, -style.height / 2);
     assert.equal(Reflect.get(native(indicator), 'pointerEvents'), 'none');
+    const cut = native(indicator.previousElementSibling as HTMLElement).style;
+    assert.ok(cut.backgroundColor && !style.backgroundColor && cut.width === style.width && cut.bottom === -cut.height / 2);
     await tap('game.stock');
   }
 });
@@ -563,6 +578,27 @@ test('Web stock confines keyboard access to the table and header until Escape or
   assert.ok(Reflect.get(native(id('players.all')), 'accessibilityState').selected);
 });
 
+test('Web choosing the rival whose board is open returns the focus to that board', async t => {
+  t.mock.property(Platform, 'OS', 'web');
+  const {id, tap} = await draw(t, play(fixture(2)));
+  for (let i = 0; i < 2; i++) {
+    id('game.stock').focus();
+    await tap('game.stock');
+    await tap('stock.row.blue');
+    assert.ok(document.activeElement === id('board.blue'));
+  }
+});
+
+test('the table opens at its first column after it was scrolled sideways', async t => {
+  const {id, tap} = await draw(t, play(fixture(2)));
+  await tap('game.stock');
+  const row = id('stock.row.blue').parentElement!.parentElement!;
+  const moves: unknown[] = [];
+  Object.assign(row, {scrollTo: (to: unknown) => moves.push(to)});
+  await tap('game.stock');
+  assert.deepEqual(moves, [{x: 0, animated: false}]);
+});
+
 test('Web header buttons announce dismissal while stock covers a rival board', async t => {
   t.mock.property(Platform, 'OS', 'web');
   const {id, tap} = await draw(t, play(fixture(2), {delayed: true}));
@@ -610,6 +646,29 @@ test('stacked symbols leave the same height above every amount including raised 
   assert.ok(heights[0] >= 23 * 1.6 * 375 / 440);
   assert.equal(new Set(heights).size, 1);
 });
+
+for (const [width, fontScale] of [[440, 1], [375, 1], [440, 1.35], [375, 1.35]]) {
+  test('every row leaves the same space above the name and below the resources at ' + width + ' and ' + fontScale, async t => {
+    Object.assign(screen, {width, fontScale});
+    const view = fixture(5);
+    view.players.forEach(player => Object.assign(player, {megacredits: 120, megacreditProduction: 24, steel: 34, steelProduction: 11,
+      titanium: 14, plants: 17, plantProduction: 10, energy: 16, energyProduction: 13, heat: 44, heatProduction: 12}));
+    const {main, id, tap} = await draw(t, play(view));
+    await tap('game.stock');
+    const rows = Array.from(main.querySelectorAll('[data-id^="stock.row."]')).map(row => native(row).style);
+    assert.equal(rows.length, 4);
+    const text = 15 * (width / 440) * fontScale;
+    for (const {paddingTop, paddingBottom} of rows) {
+      const above = Number(paddingTop) + 0.25 * text;
+      const below = Number(paddingBottom) + 0.18 * text;
+      assert.ok(Math.abs(above - below) <= 1.5, above + ' above, ' + below + ' below');
+      if (fontScale === 1) assert.ok(Math.abs(above - (width === 440 ? 12 : 13)) <= 1);
+    }
+
+    // Enlarged text gives way before a column leaves the screen.
+    assert.equal(Reflect.get(native(id('stock.row.blue').parentElement!.parentElement!), 'scrollEnabled'), false);
+  });
+}
 
 test('a linked player board insets balances like the divider and rating', async t => {
   const {tap, id} = await draw(t, play(fixture(2)));
@@ -702,7 +761,7 @@ test('a held resource row stays bound to the same rival after a reorder', async 
 test('the stock table marks a passed rival and restores the dot in the next generation', async t => {
   const view = fixture(3);
   view.game.passedPlayers = ['blue'];
-  const {id, tap, render, text} = await draw(t, play(view));
+  const {id, tap, render, text} = await draw(t, play(structuredClone(view)));
   await tap('game.stock');
   const row = () => id('stock.row.blue');
   assert.ok(row().querySelector('[data-id="seat.check"]'));

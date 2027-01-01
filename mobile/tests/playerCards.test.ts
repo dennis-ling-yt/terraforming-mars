@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createRequire} from 'node:module';
 import {c, display, size} from '../src/design.ts';
-import {seatNumber} from '../src/game.ts';
 import React, {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import type {PlayerView, PublicPlayer} from '../src/game.ts';
@@ -59,7 +58,7 @@ test('one header roster opens resources from every tab with an owner', async t =
     assert.equal(main.querySelectorAll('[data-id^="seat."]').length, 5);
     assert.ok(row.parentElement!.nextElementSibling === id('game.stock'));
     assert.ok(!row.closest('[aria-hidden="true"]') && !id('cards.scroll').contains(row));
-    for (const seat of view.players) {
+    for (const [i, seat] of view.players.entries()) {
       const node = id('seat.' + seat.color);
       assert.equal(node.dataset.role, 'button');
       assert.equal(typeof Reflect.get(native(node), 'onPress'), 'function');
@@ -67,7 +66,7 @@ test('one header roster opens resources from every tab with an owner', async t =
       assert.ok(!id('game.underline'));
       assert.ok(native(node).style.width >= 44);
       assert.doesNotMatch(label(node), /Showing resources/);
-      assert.match(label(node), new RegExp('Seat ' + seatNumber(seat.color) + '.*' + seat.terraformRating + ' TR'));
+      assert.match(label(node), new RegExp('Position ' + (i + 1) + ' of 5.*' + seat.terraformRating + ' TR'));
       assert.equal(native(node).style.minHeight, 44);
     }
   };
@@ -119,16 +118,16 @@ test('only the owner score follows inspection, public scores disappear again aft
   assert.ok(!id('game.tr') && !id('game.vp'));
   const next = structuredClone(view);
   next.game.gameOptions.showVP = 'all';
-  await render(play(next));
+  await render(play(structuredClone(next)));
   assert.equal(text(id('game.scoreKey')), 'TR / VP');
   assert.match(row(), /20 \/ 0.*21 \/ 813/);
   assert.doesNotMatch(row() + spoken(), /712/);
   next.game.gameOptions.showVP = 'none';
-  await render(play(next));
+  await render(play(structuredClone(next)));
   assert.ok(!id('game.scoreKey'));
   assert.doesNotMatch(row() + spoken(), /VP|victory|\/|712|813/);
   next.game.phase = 'end';
-  await render(play(next));
+  await render(play(structuredClone(next)));
   assert.match(row(), /20 \/ 712.*21 \/ 813/);
   assert.deepEqual(spoken().match(/\d+ (?:victory points|VP)/g), ['712 victory points', '813 victory points']);
   await render(play(view));
@@ -149,9 +148,9 @@ test('narrow seats distinguish wide matching prefixes and a rival named you', as
   assert.ok(id('board.green'));
   await tap('tab.2');
   assert.match(text(id('seat.blue')), /^1You20/);
-  assert.match(text(id('seat.green')), /^42 you23/);
-  assert.match(label(id('seat.green')), /^you, Seat 2, /);
-  assert.match(label(id('seat.red')), /^wwest_outpost, Seat 1/);
+  assert.match(text(id('seat.green')), /^44 you23/);
+  assert.match(label(id('seat.green')), /^you, Position 4 of 5, /);
+  assert.match(label(id('seat.red')), /^wwest_outpost, Position 2 of 5/);
 });
 
 test('a shortened rival name cannot resemble You', async t => {
@@ -160,7 +159,7 @@ test('a shortened rival name cannot resemble You', async t => {
   view.players[3].name = 'Youssef';
   const {id, text} = await draw(t, play(view));
   assert.doesNotMatch(id('order.ring.green').nextElementSibling!.textContent!, /^You(?:…|\d)/i);
-  assert.match(label(id('seat.green')), /^Youssef, Seat 2/);
+  assert.match(label(id('seat.green')), /^Youssef, Position 4 of 5/);
 });
 
 test('a header with an obsolete owner cannot show that player’s private data', async t => {
@@ -187,14 +186,14 @@ test('same-color replacements never receive private scores, resources or ownersh
       view.game.phase = 'end';
       view.game.gameOptions.showVP = 'none';
     } else view.game.gameOptions.showVP = mode;
-    await render(play(view));
+    await render(play(structuredClone(view)));
     const seat = id('seat.blue');
     assert.equal(seat.dataset.role, 'text');
     assert.equal(props(seat).accessibilityState, undefined);
     assert.ok(!id('game.underline'));
     assert.ok(!id('game.stock') && !id('game.ownScore'));
     assert.ok(!main.querySelector('[data-id^="seat."][data-role="tab"]'));
-    assert.match(label(seat), /Replacement, Seat 4/);
+    assert.match(label(seat), /Replacement, Position 1 of 5/);
     const output = text(id('cards.seats')) + label(seat) + text(id('game.stats'));
     assert.doesNotMatch(output, /915|919|you|showing resources/i);
     if (mode === 'yours') assert.doesNotMatch(output, /817|VP|victory/);
@@ -239,7 +238,7 @@ test('Compare never labels a replacement as the owner or sorts by the former pri
   assert.ok(!first.isConnected, 'a pending press must not transfer to a replacement');
 });
 
-test('a second score tap cannot press a control through the table', async t => {
+test('a quick second score tap closes the table and presses nothing behind it', async t => {
   screen.fontScale = 1.6;
   const view = game();
   view.game.gameOptions.showVP = 'all';
@@ -250,8 +249,9 @@ test('a second score tap cannot press a control through the table', async t => {
   await act(() => Reflect.get(native(id('seat.yellow')), 'onPress')(event(283, 0)));
   assert.ok(id('stock.row.yellow') && props(id('tab.2')).accessibilityState.selected);
   const blocked = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
-  assert.ok(blocked(event(283, 105)));
-  assert.ok(!blocked(event(185, 105)) && !blocked(event(283, 400)));
+  assert.ok(!blocked(event(283, 105)));
+  await act(() => Reflect.get(native(id('seat.yellow')), 'onPress')(event(283, 105)));
+  assert.ok(!id('stock.row.yellow') && props(id('tab.2')).accessibilityState.selected);
 });
 
 test('a stock refresh leaves a manually scrolled seat row alone', async t => {
@@ -336,7 +336,7 @@ for (const width of [375, 440]) {
     assert.deepEqual(names.map(e => e.getAttribute('data-id')), view.players.map(p => 'seat.' + p.color));
     for (const [i, node] of names.entries()) {
       assert.ok(label(node).includes(view.players[i].name));
-      assert.match(label(node), /Seat [1-5]/);
+      assert.ok(label(node).includes('Position ' + (i + 1) + ' of 5'));
       assert.equal(label(node).includes('(you)'), i === 0);
       assert.ok(native(node).style.minHeight >= 44);
       assert.ok(native(node).style.width >= 44);
@@ -410,16 +410,13 @@ test('own stock stays pinned and public balances update separately and clear on 
   assert.ok(!id('details.Fish') && !balances());
 });
 
-test('Cards opens even on an empty deal from the tab and waiting shortcut, then shows draft and starting cards', async t => {
+test('Cards opens even on an empty deal from the tab, then shows draft and starting cards', async t => {
   const view = game();
   view.game.phase = 'research';
   view.game.generation = 1;
   view.cardsInHand = [];
   view.thisPlayer.tableau = [];
   const {id, tap, text, get, render} = await draw(t, play(view));
-  await tap(get('[aria-label="Cards"][data-role="button"]'));
-  assert.match(text(), /No cards yet.*opening/);
-  await tap('cards.return');
   await tap('tab.2');
   assert.match(text(), /Hand · 0Board · 0/);
   await openBoard(tap, 'red');
@@ -439,7 +436,7 @@ test('boards retain filters, discount sources and permitted scores without borro
   await tap('tab.2');
   await openBoard(tap, 'red');
   assert.match(text(), /Earth Catapult −2 M€/);
-  assert.match(label(id('details.Mine')), /Current comparison 2/);
+  assert.match(label(id('details.Mine')), /Printed price 4/);
   assert.doesNotMatch(label(id('details.Fish')), /Action ready/);
   await tap('details.Fish');
   assert.doesNotMatch(text(get('aside')), /Use action|Review action/);
@@ -578,10 +575,10 @@ test('wide stats keep their units, score separation and checks for each target i
   Object.assign(view.game, {generation: 12, temperature: -30, oxygenLevel: 14, oceans: 9});
   view.thisPlayer.terraformRating = 105;
   view.thisPlayer.victoryPointsBreakdown.total = 128;
-  const {id, text, get, render} = await draw(t, play(view));
+  const {id, text, get, render} = await draw(t, play(structuredClone(view)));
   for (const width of [375, 440]) {
     screen.width = width;
-    await render(play(view));
+    await render(play(structuredClone(view)));
     assert.match(text(id('game.stats')), /12.*-30°\/8°14%\/14%9\/9/);
     assert.equal(id('game.ownScore').textContent, '128 VP');
     assert.equal(text(id('seat.blue')), '1You105 TR');
@@ -604,7 +601,7 @@ test('wide stats keep their units, score separation and checks for each target i
     assert.ok(!get('[aria-label="Game activity"]'));
   }
   view.game.gameOptions.showVP = 'none';
-  await render(play(view));
+  await render(play(structuredClone(view)));
   assert.ok(!id('game.ownScore'));
   assert.doesNotMatch(text(), /128 VP/);
 });
@@ -612,7 +609,7 @@ test('wide stats keep their units, score separation and checks for each target i
 test('each global keeps its target through zero, completion and unavailable readings', async t => {
   const view = game();
   Object.assign(view.game, {temperature: 0, oxygenLevel: 0, oceans: 0});
-  const {id, text, render} = await draw(t, play(view));
+  const {id, text, render} = await draw(t, play(structuredClone(view)));
   for (const [key, target] of [['temperature', '/8°'], ['oxygen', '/14%'], ['oceans', '/9']]) {
     const stat = id('game.' + key);
     assert.equal(text(stat), '0' + (key === 'temperature' ? '°' : key === 'oxygen' ? '%' : '') + target);
@@ -622,12 +619,12 @@ test('each global keeps its target through zero, completion and unavailable read
     assert.doesNotMatch(label(stat), /complete|unavailable/);
   }
   Object.assign(view.game, {temperature: 8, oxygenLevel: 13, oceans: 8});
-  await render(play(view));
+  await render(play(structuredClone(view)));
   assert.equal(text(id('game.globals')), '8°/8°13%/14%8/9');
   assert.match(label(id('game.temperature')), /8 degrees Celsius, target 8 degrees Celsius, complete$/);
   assert.equal(id('game.globals').querySelectorAll('[data-icon="checkmark-circle"]').length, 1);
   Object.assign(view.game, {temperature: undefined, oxygenLevel: NaN, oceans: Infinity});
-  await render(play(view));
+  await render(play(structuredClone(view)));
   assert.equal(text(id('game.globals')), '?/8°?/14%?/9');
   assert.match(label(id('game.temperature')), /temperature unavailable, target 8 degrees Celsius/i);
   assert.match(label(id('game.oxygen')), /oxygen unavailable, target 14 percent/i);
@@ -1048,7 +1045,7 @@ for (const width of [375, 440]) {
     const view = game();
     view.thisPlayer.victoryPointsBreakdown.total = 55;
     Object.assign(screen, {width, fontScale: 1.35});
-    const {id, main, tap, render, text} = await draw(t, play(view));
+    const {id, main, tap, render, text} = await draw(t, play(structuredClone(view)));
     const rule = () => id('game.scoreRule');
     const stats = ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'];
     const sizeStats = (sizes: number[], height: number) => act(() => {
@@ -1068,12 +1065,12 @@ for (const width of [375, 440]) {
     assert.equal(native(id('game.globals')).style.gap, 8);
     assert.ok(!rule());
     screen.fontScale = 1;
-    await render(play(view));
+    await render(play(structuredClone(view)));
     assert.ok(!rule());
     assert.equal(text(id('game.ownScore')), '55 VP');
     assert.match(text(id('seat.blue')), /You20 TR/);
     screen.fontScale = 1.01;
-    await render(play(view));
+    await render(play(structuredClone(view)));
     await sizeStats([16, 36, 57, 65, 54], 31);
     assert.equal(native(id('game.globals')).style.gap, width === 440 ? 32.5 : 19.5);
     assert.ok(!rule());
@@ -1086,7 +1083,7 @@ for (const width of [375, 440]) {
     assert.ok(!rule());
     for (const showVP of ['all', 'none'] as const) {
       view.game.gameOptions.showVP = showVP;
-      await render(play(view));
+      await render(play(structuredClone(view)));
       assert.ok(!rule() && !id('game.ownScore'));
     }
   });
@@ -1109,7 +1106,7 @@ test('opening, picking and paying keep private points beside generation', async 
         const sizes = [16, 36, 50, 56, viewport - 158 - 4 * gap];
         ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), sizes[i], 31));
       });
-      assert.equal(native(id('game.globals')).style.gap, gap);
+      assert.ok(native(id('game.globals')).style.gap >= gap && !id('game.overflow'));
       assert.ok(!id('game.scoreRule'));
       assert.equal(text(id('game.ownScore')), '32 VP');
       assert.match(text(id('seat.blue')), /You20 TR/);

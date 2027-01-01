@@ -75,3 +75,20 @@ test('on a short phone the large Standard projects heading shares the close row 
     await tap('filters.close');
   }
 });
+
+for (const [height, fontScale] of [[956, 1], [667, 1.353]]) {
+  test('the opening deal states the Fast mode rule under its title at height ' + height, async t => {
+    Object.assign(screen, {width: 375, height, fontScale});
+    const page = (gameOptions: object) => h(PlaySession, {
+      view: {...view, game: {...view.game, gameOptions}} as PlayerView, service: 'local', table: 'one', account: 'sol', title: 'Game', busy: false,
+      save() {}, onBack() {}, onRematch() {}, async onRefresh() {},
+      onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail(), onSubmit: () => assert.fail(),
+    });
+    const {main, text, render} = await draw(t, page({fastModeOption: true}));
+    const title = Array.from(main.querySelectorAll('span')).find(e => e.textContent === 'Opening deal')!;
+    assert.equal(title.nextElementSibling!.textContent, 'Fast mode: take two actions every turn, or pass for the generation.');
+    assert.equal(text().split('Fast mode').length, 2);
+    await render(page({fastModeOption: false}));
+    assert.doesNotMatch(text(), /Fast mode/);
+  });
+}

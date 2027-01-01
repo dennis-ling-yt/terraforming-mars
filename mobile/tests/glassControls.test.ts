@@ -111,7 +111,7 @@ function bare(control: HTMLElement) {
   assert.ok(style.minWidth >= layout.tap && style.minHeight >= layout.tap);
   assert.equal(style.borderWidth, undefined);
   assert.equal(style.backgroundColor, undefined);
-  return style.borderBottomColor;
+  assert.ok(!style.borderBottomWidth);
 }
 
 for (const platform of ['web', 'android', 'older', 'installed', 'missing']) {
@@ -138,7 +138,7 @@ for (const platform of ['web', 'android', 'older', 'installed', 'missing']) {
     assert.equal(ref.current, button);
     assert.ok(!get('[data-glass]'));
     assert.equal(native(field.parentElement!).style.borderWidth, 1);
-    assert.equal(bare(button), c.cyan);
+    bare(button);
     const send = (key: string) => act(() => {Reflect.get(native(button), key)({nativeEvent: {key: 'Enter'}});});
     Reflect.get(native(field), 'onChangeText')('Sol');
     Reflect.get(native(field), 'onBlur')();
@@ -276,14 +276,16 @@ test('toolbar selections stay distinct and return focus to the same control', as
   assert.equal(focus.mock.calls.at(-1)?.arguments[0], trigger);
   await render(toolbar('hand'));
   const direct = id('filters.tag.animal');
-  const off = bare(direct);
+  bare(direct);
+  assert.ok(!direct.querySelector('[data-icon="checkmark"]'));
   await tap(direct);
   assert.deepEqual(updates[0], {...handDefaults, tags: ['animal']});
   await render(toolbar('hand', updates[0]));
   assert.ok(state(direct).selected);
-  assert.notEqual(bare(direct), off);
+  bare(direct);
+  assert.ok(direct.querySelector('[data-icon="checkmark"]'));
   await tap('filters.sort');
-  assert.equal(bare(id('filters.order.type')), undefined);
+  bare(id('filters.order.type'));
   assert.ok(id('filters.order.type').querySelector('[data-icon="checkmark"]'));
   assert.equal(id('filters.order.type').dataset.role, 'radio');
   assert.ok(state(id('filters.order.type')).checked);
@@ -296,7 +298,9 @@ test('turn choices and revision keep their actions separate from printed pieces'
   const {get, id, tap, render} = await draw(t, h(PlayForm, {view, draft: {value: 'steel'}, onChange: next => updates.push(next),
     prompt: {type: 'resource', title: 'Pick', buttonLabel: 'Select', include: ['steel', 'plants']}}));
   const selected = get('[data-role="radio"]');
-  assert.notEqual(bare(selected), bare(selected.nextElementSibling as HTMLElement));
+  bare(selected);
+  assert.ok(selected.querySelector('[data-icon="checkmark"]'));
+  assert.ok(!selected.nextElementSibling?.querySelector('[data-icon]'));
   await tap(selected.nextElementSibling as HTMLElement);
   assert.equal(updates.length, 1);
   await render(h(CardRow, {card: {name: 'Mine'}, selected: true, onPress: () => updates.push('undo')}));
@@ -315,8 +319,6 @@ test('the resource comparison exposes the selected column', async t => {
   const view = {players: [], game: {gameOptions: {}}} as unknown as PlayerView;
   const {id, tap} = await draw(t, h(AllPlayers, {view, select: () => assert.fail()}));
   await tap('comparison.resources');
-  bare(id('comparison.sort.steel'));
-  bare(id('comparison.sort.plants'));
   await tap('comparison.sort.steel');
   assert.ok(state(id('comparison.sort.steel')).selected);
   assert.ok(!id('comparison.sort.steel').querySelector('[data-glass]'));
@@ -339,5 +341,8 @@ test('generation shortcuts and friend choices preserve selection and busy states
   await tap(get('[aria-label="Generation 3"]'));
   const current = get('[aria-label="Go to generation 3"]');
   assert.ok(state(current).selected);
-  assert.notEqual(bare(current), bare(get('[aria-label="Go to generation 2"]')));
+  const other = get('[aria-label="Go to generation 2"]');
+  const color = (control: HTMLElement) => native(control.firstElementChild as HTMLElement).style.color;
+  bare(current);
+  assert.deepEqual([color(current), color(other)], [c.cyan, c.muted]);
 });

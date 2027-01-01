@@ -25,8 +25,8 @@ function canonical(value) {
   });
 }
 
-export function preset(names, draft, showVP = 'yours') {
-  const {players, boards, initialDraft, seed, randomFirstPlayer, ...options} = gameConfig(names, draft, showVP);
+export function preset(names, draft, showVP = 'yours', fastMode = false) {
+  const {players, boards, initialDraft, seed, randomFirstPlayer, ...options} = gameConfig(names, draft, showVP, fastMode);
   return {players, options: {...options, boardName: boards[0], initialDraftVariant: initialDraft}};
 }
 
@@ -91,7 +91,9 @@ export function checkEnvelope(state) {
       !rng.state.every(n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff)) throw incompatible();
   const visibility = saved.gameOptions?.showVP;
   if (visibility !== 'yours' && (legacy || visibility !== 'all')) throw incompatible();
-  const {options, players} = preset(saved.players.map(p => p.name), saved.gameOptions.draftVariant, visibility);
+  const fastMode = saved.gameOptions.fastModeOption;
+  if (typeof fastMode !== 'boolean' || (legacy && fastMode)) throw incompatible();
+  const {options, players} = preset(saved.players.map(p => p.name), saved.gameOptions.draftVariant, visibility, fastMode);
   if (canonical(saved.gameOptions) !== canonical({...DEFAULT_GAME_OPTIONS, ...options}) ||
       players.some((p, i) => p.color !== saved.players[i].color)) throw incompatible();
   checkCards(saved);

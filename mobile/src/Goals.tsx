@@ -6,7 +6,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Control, Button} from './UI';
 import {c, layout, type} from './design';
 import type {Draft} from './decisions';
-import type {Game, PlayerView} from './game';
+import {fullName, namedPlayerByColor, type Game, type PlayerView} from './game';
+import {same} from './same';
 import {turnOptions} from './cardGuide';
 import {awardStanding, goalChoice, goalRule, isProjected, milestoneTarget, projection, remaining, scoreName, sharedGoalCost, viewerProgress} from './goalRules';
 import {guardNextPress} from './turnDraft';
@@ -20,7 +21,10 @@ function GoalRow({view, goal, onChoose, action}: Props & {
   const {game} = view;
   const claim = action === 'Claim';
   const taken = !!(goal.playerName || goal.color);
-  const owner = goal.playerName?.trim() ? playerName(goal.playerName) : goal.color?.trim() && scoreName(view, goal.color, goal);
+  const taker = namedPlayerByColor(view, goal.color);
+  const owner = goal.playerName?.trim() ?
+    taker && playerName(taker.name) === playerName(goal.playerName) ? fullName(view, taker) : playerName(goal.playerName) :
+    goal.color?.trim() && scoreName(view, goal.color, goal);
   const status = claim ? 'Claimed' : 'Funded';
   const summary = owner ? status + ' · ' + owner : status;
   const detail = owner ? status + ' by ' + owner : status;
@@ -36,9 +40,7 @@ function GoalRow({view, goal, onChoose, action}: Props & {
       ? String(mine.score) + (target ? ' / ' + target : '') + (met ? ' ✓ Met' : '') : undefined
     : awardStanding(view, goal);
   const snapshot = taken ? goal.snapshot : undefined;
-  const standings: typeof goal.scores = claim
-    ? taken ? snapshot ?? [] : goal.scores
-    : [...goal.scores].sort((a, b) => b.score - a.score);
+  const standings: typeof goal.scores = [...claim && taken ? snapshot ?? [] : goal.scores].sort((a, b) => b.score - a.score);
   const when = claim ? 'When claimed' : 'When funded';
   return (
     <View>
@@ -98,7 +100,7 @@ function GoalRow({view, goal, onChoose, action}: Props & {
   );
 }
 
-export function Goals(props: Props & {
+export const Goals = React.memo(function Goals(props: Props & {
   reading?: boolean;
   scroll?: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
   offset?: React.RefObject<number>;
@@ -148,7 +150,7 @@ export function Goals(props: Props & {
       })}
     </>
   );
-}
+}, same);
 
 const s = StyleSheet.create({
   section: {gap: 7},
@@ -162,7 +164,7 @@ const s = StyleSheet.create({
   status: {maxWidth: '58%', alignItems: 'flex-end'},
   row: {flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   grow: {flex: 1},
-  past: {flex: 1, textAlign: 'right', fontVariant: ['tabular-nums']},
-  current: {flex: 0.55, textAlign: 'right', fontVariant: ['tabular-nums']},
+  past: {width: '28%', textAlign: 'right', fontVariant: ['tabular-nums']},
+  current: {width: '20%', textAlign: 'right', fontVariant: ['tabular-nums']},
   detail: {padding: 12, gap: 8, borderBottomColor: c.line, borderBottomWidth: 1},
 });

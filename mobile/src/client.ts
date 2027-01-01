@@ -1,6 +1,7 @@
 import {Platform} from 'react-native';
 import * as Store from 'expo-secure-store';
 import {alertRecovery} from './alertRecovery.ts';
+import type {PlayerView} from './game.ts';
 export const endpoint: string = (process.env.EXPO_PUBLIC_TABLE_URL || 'http://127.0.0.1:38787').replace(/\/+$/, '');
 export const beta = endpoint.startsWith('https://') && process.env.EXPO_PUBLIC_MARS_BETA === '1';
 // Only the isolated development app can contact a Mac test fixture over Wi-Fi.
@@ -32,6 +33,7 @@ export type Table = {
   offline?: boolean;
   phase?: string;
   generation?: number;
+  fastMode?: true;
 };
 export type SimulatedAlert = {
   id: string;
@@ -51,10 +53,12 @@ export type PendingGame = {
   names?: string[];
   draft?: boolean | 'stack';
   expires?: number;
+  fastMode?: true;
 };
 export type Home = {
   supportsLinks?: boolean;
   supportsStackRanking?: boolean;
+  supportsFastMode?: boolean;
   automaticTitles?: boolean;
   pending?: PendingGame[];
   marker?: string;
@@ -75,7 +79,10 @@ export const previousAlerts = alertRecovery({
   write: async (name) => {
     if (Platform.OS !== 'ios' || !beta) return;
     if (name) await Store.setItemAsync(alertKey, name, {keychainAccessible: Store.WHEN_UNLOCKED_THIS_DEVICE_ONLY});
-    else await Store.deleteItemAsync(alertKey);
+    else {
+      // An opt-out that could not be saved would be undone by the next launch.
+      await Store.deleteItemAsync(alertKey).catch(() => Store.setItemAsync(alertKey, ''));
+    }
   },
 });
 
@@ -118,6 +125,23 @@ export function moveNeedsRefresh(error: unknown): boolean {
     error.status === 408 || error.status === 409;
 }
 
+// Whether the service says this player no longer has the game, rather than failing to answer.
+export const refused = (error: unknown): error is RequestFailure =>
+  error instanceof RequestFailure && [403, 404, 409].includes(error.status);
+
+// Reads a game. When the service still has the version of `known`, it sends no copy and `known` is the answer.
+// `known` must be this account's own view of the same game.
+export async function requestView(token: string, id: string, known?: PlayerView, signal?: AbortSignal) {
+  return currentView(await request<ViewAnswer>(token, '/view', {id, base: known?.version}, signal), known);
+}
+
+export type ViewAnswer = PlayerView | {version: string; game?: undefined};
+export function currentView(answer: ViewAnswer, known?: PlayerView): PlayerView {
+  if (answer.game) return answer;
+  if (known?.version && known.version === answer.version) return known;
+  throw new Error('Could not load this game.');
+}
+
 export async function request<T>(token: string, path: string, body: object = {}, signal?: AbortSignal): Promise<T> {
   if (!wifiQA && !/^https:\/\//.test(endpoint) && !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(endpoint))
     throw new Error('Use an HTTPS service or a local test server.');
@@ -141,6 +165,9 @@ export async function request<T>(token: string, path: string, body: object = {},
       signal: controller.signal,
     })]);
     const value = await Promise.race([deadline, response.json()]);
+
+    // An answer that was already here when the caller gave up is not one to act on.
+    if (controller.signal.aborted) throw new Error('Canceled');
     if (!response.ok) throw new RequestFailure(response.status, value.message || 'Request failed.');
     return value;
   } catch (e) {

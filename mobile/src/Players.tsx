@@ -1,20 +1,23 @@
-import {playerName} from './computers.ts';
+import {otherName, playerName} from './computers.ts';
 import React, {useState} from 'react';
-import {Text, View} from './Phone';
+import {PhoneScale, Text, View} from './Phone';
 import {Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, type GestureResponderEvent, type ViewStyle} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
-import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer} from './game';
+import {boardKey, boardSeat, fullName, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {GameSwipes, keepTouch, useTap} from './gameSwipes';
+import {Cover, useCover} from './cover';
 import {SheetVisibility} from './navigation';
 import {Control, Button} from './UI';
 import {BoardIcon} from './GameIcon';
 import {useDetailFocus, useSheet} from './CardRow';
 import {PlayerDot} from './NamedPlayer';
 import {tags, resources, c, display, type, layout, phoneScale, size, playerColor} from './design';
+import {contentWidth} from './presentation';
 import {categories, finalRanking, playerState, scoreBreakdown, scoreKeys, sources, tiebreaks, visiblePoints, waitingTitle} from './standings';
 import {balances, stockLabel} from './inventory';
-import {shortName} from './shortName';
+import {same} from './same';
+import {fitNames, nameWidth} from './shortName';
 import type {TimedFeedback} from './moveFeedback';
 
 const ReviewSheet = React.lazy(() => import('./ReviewSheet'));
@@ -74,8 +77,7 @@ export function SeatMark({seat, index, scale = 1, passed, draft, testID}: {
 }
 
 export function opponentName(player: PublicPlayer) {
-  const name = seatName(player);
-  return name.trim().toLowerCase() === 'you' ? `Player “${name}”` : name;
+  return otherName(seatName(player));
 }
 
 export function draftColor({color}: PublicPlayer) {
@@ -111,15 +113,26 @@ function Arrow({testID, scale = 1, direction, color, style}: {
 
 export type StockColumn = {width: number; rate: number};
 export const StockDisclosure = React.createContext<{
-  open: boolean; tab: number; visit: {live: boolean}; toggle: (event?: GestureResponderEvent) => void;
+  state: Cover; tab: number; visit: {live: boolean}; toggle: (event?: GestureResponderEvent) => void;
   onColumns: (columns?: Array<StockColumn>) => void;
 } | undefined>(undefined);
 
-export function Seats({view, player, select: onSelect, draft}: {
+const closed = new Cover();
+export function useStockDisclosure() {
+  const table = React.useContext(StockDisclosure);
+  const open = useCover(table?.state ?? closed);
+  if (!table) return;
+  const {state, visit} = table;
+
+  // A control that only closes the table must not run its usual action once the table is open.
+  return {...table, open, unchanged: {get live() {return visit.live && state.covered === open;}}};
+}
+
+export const Seats = React.memo(function Seats({view, player, select: onSelect, draft}: {
   view: PlayerView; player?: PublicPlayer; select?: SelectPlayer;
   draft?: {ordered: boolean; recipient?: PublicPlayer};
 }) {
-  const table = React.useContext(StockDisclosure);
+  const table = useStockDisclosure();
   const select = table?.toggle ?? onSelect;
   const swipes = React.useContext(GameSwipes);
   const {width, fontScale} = useWindowDimensions();
@@ -142,7 +155,7 @@ export function Seats({view, player, select: onSelect, draft}: {
     return {seat, own, tr, vp: paired ? vp : undefined};
   });
   const keyWidth = paired ? 46 * fontScale : 0;
-  const available = Math.min(width, layout.maxWidth) - 2 * layout.gutter - keyWidth;
+  const available = contentWidth(width) - keyWidth;
 
   const scoreWidth = Math.max(0, ...seats.map(({tr, vp}) =>
     (paired ? 15 : 23) + (tr.length + (vp?.length ?? 0)) * 8.5));
@@ -161,7 +174,13 @@ export function Seats({view, player, select: onSelect, draft}: {
   const direction = passDirection(index, target, count);
   const arrow = direction ? arrowWidth * scale : 0;
   const score = scoreWidth * rating.fontSize / size.small * scale;
-  const cell = Math.max(layout.tap, score, ordered ? ring + 12 : 4 + 54 * scale);
+
+  // Look-alike names need four or five letters. The strip scrolls before it squeezes them to “A…v” or “Aav”.
+  const full = React.useMemo(() => fitNames(view, Infinity), [view]);
+  const least = ((available + 2) / count - ring - 7) / (size.small * scale);
+  const shortest = React.useMemo(() => fitNames(view, least), [view, least]);
+  const squeezed = !ordered && shortest.some((name, i) => name.length < 4 && !full[i].startsWith(name.replace('…', '')));
+  const cell = Math.max(layout.tap, score, ordered ? ring + 12 : 4 + 54 * scale, squeezed ? ring + 5 + 2.9 * size.small * scale : 0);
   const overflow = ordered ? Math.max(cell, ring + arrow + 12) * count > available : (cell + 2) * count > available + 2;
 
   // Keep arrows between whole cells at each scroll stop.
@@ -174,9 +193,13 @@ export function Seats({view, player, select: onSelect, draft}: {
 
   const inline = !draft && !overflow && seats.every(({seat, own}) => {
     const name = own ? 'You' : opponentName(seat);
-    const identity = ring + (3 + Array.from(name).length * size.small * 0.5) * scale;
+    const identity = ring + (3 + nameWidth(name) * size.small) * scale;
     return identity + score + 10 + layout.gap <= stride - gap;
   });
+
+  const nameRoom = ordered ? (stride - gap - 4) / (size.body * scale) :
+    (stride - gap - ring - 5 - (inline ? score + layout.gap : 0)) / (size.small * scale);
+  const titles = React.useMemo(() => fitNames(view, nameRoom), [view, nameRoom]);
 
   const {inset, reserve} = stripSpacing(width, fontScale);
   const below = draft ? 0 : inset + (player ? reserve : 0);
@@ -204,7 +227,6 @@ export function Seats({view, player, select: onSelect, draft}: {
     const {seat, own, tr, vp} = seats[i];
     const key = boardKey(seat);
     const unique = boardSeat(view, key);
-    const number = seatNumber(seat.color);
     const name = ordered && !own ? opponentName(seat) : seatName(seat);
     const position = numbered && `Position ${i + 1} of ${count}`;
     const emphasis = ordered && own && {color: c.cyan};
@@ -213,13 +235,9 @@ export function Seats({view, player, select: onSelect, draft}: {
     const passed = status === 'Passed';
     const order = <SeatMark seat={seat} index={numbered ? i : undefined} scale={scale} draft={ordered} passed={passed}
       testID={(ordered ? 'draft.ring.' : 'order.ring.') + seat.color} />;
-    const capacity = (stride - gap - (ordered ? 0 : numbered ? ring + 6 : 16)) / (scale * (ordered ? size.body * 0.71 : size.small * 0.5));
-
-    // Reserve room for the ellipsis so the browser keeps the distinguishing suffix.
-    const shortened = numbered && !ordered && capacity >= 6 && Array.from(name).length > capacity;
-    const title = shortName(view, seat, shortened ? capacity - 1 : capacity);
+    const title = titles[i];
     const muted = passed && {opacity: 0.76};
-    const label = [own ? name + ' (you)' : name, !ordered && number && 'Seat ' + number, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
+    const label = [own ? name + ' (you)' : name, position, ordered && i === 0 && 'starts', status, tr === '?' ? 'TR unavailable' : tr + ' TR',
       vp && (vp === '?' ? 'victory points unavailable' : vp + ' victory points')];
     return <Cell testID={'seat.' + seat.color} key={!unique || draft && !ordered ? i : key} accessible focusable tabIndex={0}
       accessibilityRole={select ? 'button' : 'text'} accessibilityLabel={label.filter(Boolean).join(', ')}
@@ -227,7 +245,8 @@ export function Seats({view, player, select: onSelect, draft}: {
       onFocus={() => {focused.current = boardKey(seat); reveal(i);}} onBlur={() => {focused.current = undefined;}}
       {...select && {disabled: !unique, accessibilityState: {expanded: table?.open, disabled: !unique}, onPress: (event: GestureResponderEvent) => {
         if (unique && active.current === select && !swipes?.dragged(event)) {
-          guardNextPress(() => table ? table.toggle(event) : onSelect?.(seat), table?.visit)(event);
+          if (!table) guardNextPress(() => onSelect?.(seat))(event);
+          else table.toggle(event);
         }
       }}}
       style={[ordered ? s.draftSeat : s.seat, seatSize, !draft && {paddingBottom}, inline && {flexDirection: 'row', gap: layout.gap}]}>
@@ -268,7 +287,7 @@ export function Seats({view, player, select: onSelect, draft}: {
       </View>}
     </View>
   );
-}
+}, same);
 
 export function useRowFocus(viewport: number, paged = false, onReveal?: (x: number) => void) {
   const row = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -323,14 +342,13 @@ function pageMargins(widths: number[], viewport: number, gap: number, keepGap = 
   return {leading, margins, first};
 }
 
-export function rowPages(keys: string[], widths: Record<string, number>, viewport: number, gap: number, start = 0, inset: number | 'flush' = 0) {
+export function rowPages(keys: string[], widths: Record<string, number>, viewport: number, gap: number, start = 0, inset = 0) {
   if (!viewport || !keys.length || !keys.every(key => widths[key] > 0 && widths[key] <= viewport)) return;
   const sizes = keys.map(key => widths[key]);
   const {leading, margins, first} = pageMargins(sizes, viewport, gap);
 
   // Distribute spare space before the shared track without moving the last scroll stop.
-  const spread = !leading || !inset ? 0 : inset === 'flush' ? leading / first :
-    Math.min(leading / first, (leading + inset - gap) / (first + 1));
+  const spread = !leading || !inset ? 0 : Math.min(leading / first, (leading + inset - gap) / (first + 1));
   for (let i = 0; i < first; i++) margins[i] += spread;
   const startGap = leading - first * spread;
   const styles: Record<string, ViewStyle> = {};
@@ -350,6 +368,79 @@ export function rowPages(keys: string[], widths: Record<string, number>, viewpor
   stops[stops.length - 1] = end;
   for (const key of keys) targets[key] = Math.min(targets[key], end);
   return {styles, stops, targets, widths};
+}
+
+type RowPage = {from: number; to: number; room: number};
+
+/* Splits a row into pages of whole items, at most `most` on each. The last page starts early enough to be full too. */
+function wholePages(sizes: number[], viewport: number, gap: number, most: number) {
+  const pages: RowPage[] = [];
+  for (let from = 0; from < sizes.length; from = pages[pages.length - 1].to + 1) {
+    const page = {from, to: from, room: viewport - sizes[from]};
+    while (page.to < sizes.length - 1 && page.to - from + 1 < most && sizes[page.to + 1] + gap <= page.room) {
+      page.room -= sizes[++page.to] + gap;
+    }
+    pages.push(page);
+  }
+  const end = pages[pages.length - 1];
+  while (end.from > 0 && end.to - end.from + 1 < most && sizes[end.from - 1] + gap <= end.room) {
+    end.room -= sizes[--end.from] + gap;
+  }
+  return pages;
+}
+
+/* Shares the free space of every page between the gaps, and tells how much wider than the others the widest gap is. */
+function evenGaps(pages: RowPage[], gap: number) {
+  const end = pages[pages.length - 1];
+  const shared = pages.filter(({from, to}) => to > from);
+  const even = shared.length ? Math.min(...shared.map(({from, to, room}) => room / (to - from))) : 0;
+  const margins = Array.from({length: end.to + 1}, () => even);
+  for (const [i, {from, to, room}] of pages.entries()) {
+    const excess = room - (to - from) * even - even - gap;
+    if (excess <= 0) continue;
+
+    // Part of the next item would show. Only gaps that no other page shows can grow to push it out.
+    const first = i && to === end.to ? Math.max(from, pages[i - 1].to) : from;
+    const until = to === end.to ? to : Math.min(to, end.from);
+    if (first < until) for (let j = first; j < until; j++) margins[j] += excess / (until - first);
+    else {
+      const beside = to === end.to ? from - 1 : to;
+      margins[beside] = Math.max(margins[beside], even + excess);
+    }
+  }
+  return {pages, margins, uneven: Math.max(...margins) - even};
+}
+
+/*
+ * Lays out a row that does not fit with the same gap between all its items.
+ *
+ * Every stop shows whole items only.
+ */
+export function evenPages(keys: string[], widths: Record<string, number>, viewport: number, gap: number) {
+  if (!viewport || !keys.length || !keys.every(key => widths[key] > 0 && widths[key] <= viewport)) return;
+  const sizes = keys.map(key => widths[key]);
+  let best = evenGaps(wholePages(sizes, viewport, gap, sizes.length), gap);
+
+  // Fewer items on a page can make the gaps equal, but wide gaps cost more than a small difference.
+  const cost = ({margins, uneven}: typeof best) => uneven + Math.max(...margins) / 4;
+  for (let most = Math.max(...best.pages.map(({from, to}) => to - from)); best.uneven > gap && most > 1; most--) {
+    const next = evenGaps(wholePages(sizes, viewport, gap, most), gap);
+    if (cost(next) < cost(best)) best = next;
+  }
+  const {pages, margins} = best;
+  margins[margins.length - 1] = 0;
+  let x = 0;
+  const starts = sizes.map((width, i) => {
+    const start = x;
+    x += width + margins[i] + gap;
+    return start;
+  });
+  const stops = pages.map(({from}, i) => i === pages.length - 1 ? x - gap - viewport : starts[from]);
+  return {
+    stops, widths,
+    styles: Object.fromEntries(keys.map((key, i) => [key, {marginLeft: 0, marginRight: margins[i]}])) as Record<string, ViewStyle>,
+    targets: Object.fromEntries(keys.map((key, i) => [key, stops[pages.findIndex(({from, to}) => i >= from && i <= to)]])),
+  };
 }
 
 export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages> | null, content?: number) {
@@ -405,7 +496,7 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
     coastingFrom.current = undefined;
     offset.current = 0;
   };
-  return {focus, blur, reset, scroll: {
+  return {focus, blur, reset, move, scroll: {
     ref: row, snapToOffsets: stops?.length ? stops : undefined,
     onScroll: Platform.OS === 'web' ? remember : undefined,
 
@@ -436,14 +527,23 @@ export function StockIcon({player, resource, iconSize}: {player: PublicPlayer; r
   </View>;
 }
 
-export function Inventory({player, rival, owner, changes, onColumns}: {
+// The largest scale, up to 1, at which every balance fits in one row. Text the player enlarged gives way before a balance does.
+function inventoryFit(items: ReturnType<typeof balances>, room: number, scale: number, fontScale: number) {
+  const width = (text: string, fontSize: number) => Array.from(text).reduce((sum, digit) => sum + (digit === '1' ? 0.25 : 0.63) * fontSize, 0);
+  const natural = items.reduce((sum, {amount, production}) =>
+    sum + 26 + width(String(amount ?? '?'), size.stock) + width(String(production ?? '?'), size.metric), 0);
+  const large = Math.max(1, fontScale);
+  return Math.max(0.9 / large, Math.min(1, room / (natural * scale * large)));
+}
+
+export const Inventory = React.memo(function Inventory({player, rival, owner, changes, onColumns}: {
   player: PublicPlayer; rival: boolean; owner?: string; changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>;
-  onColumns?: (columns?: StockColumn[]) => void;
+  onColumns?: (columns?: Array<StockColumn>) => void;
 }) {
   const {width, height, fontScale} = useWindowDimensions();
   const compact = width < 411;
   const scale = phoneScale(width);
-  const iconSize = 22 * scale * Math.max(1, fontScale);
+  const textScale = React.useContext(PhoneScale);
   const number = {...display, lineHeight: 22};
   const [available, setAvailable] = useState(0);
   const [content, setContent] = useState(0);
@@ -454,10 +554,12 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
   const gap = s.inventory.gap;
   const units = widths.reduce((sum, w) => sum + w);
   const gaps = items.length - 1;
-  const crowded = compact && fontScale > 1 && units + gaps * gap > available;
 
   // Keep the last production clear of the next icon during a swipe between pages.
   const edge = owner && fontScale > 1 ? layout.gap : 0;
+  const fit = inventoryFit(items, (available || contentWidth(width)) - gaps * Math.max(3, edge) - 2, scale, fontScale);
+  const iconSize = 22 * scale * fit * Math.max(1, fontScale);
+  const crowded = fit < 1 || compact && fontScale > 1 && units + gaps * gap > available;
   const room = available - size.head - edge - (units - widths[gaps]);
   const web = Platform.OS === 'web';
   const minimum = Math.max(2, edge);
@@ -480,7 +582,7 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
     onColumns?.(fits ? widths.map((width, i) => ({width, rate: rates[i]})) : undefined);
   }, [onColumns, measured, available, overflow, widths, rates]);
   const disclosure = React.useContext(StockDisclosure);
-  const tap = useTap(disclosure && onColumns && !web && overflow ? guardNextPress(disclosure.toggle, disclosure.visit) : undefined);
+  const tap = useTap(disclosure && onColumns && !web && overflow ? disclosure.toggle : undefined);
   const touching = React.useRef(false);
   const viewport = available - (overflow ? size.head : 0);
   const paged = overflow && measured && widths.every(w => w <= viewport);
@@ -553,53 +655,56 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
     <>
       {rival && <ScrollView scrollsToTop={false} style={{maxHeight: height * 0.2, marginBottom: 5}}>
         <View accessible accessibilityRole="text" style={[s.row, {paddingHorizontal: layout.gutter}]}
-          accessibilityLabel={seatName(player) + ', Seat ' + seatNumber(player.color) + ', Resources'}>
+          accessibilityLabel={seatName(player) + ', Resources'}>
           <SeatMark seat={player} />
           <Text style={s.ownerName}>{seatName(player)} <Text style={type.small}>Resources</Text></Text>
         </View>
       </ScrollView>}
       <View ref={strip} style={[s.strip, !owner && !rival && {minHeight: 0}]} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
-        <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
-          onScroll={scroll} scrollEventThrottle={32}
-          onScrollBeginDrag={() => {atEnd.current = false; touching.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
-          showsHorizontalScrollIndicator={false}
-          onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
-          {items.map(({key, amount, production}, i) => {
-            const change = deltas?.[key];
-            const description = stockLabel(player, items[i], change);
-            const color = productionColor(production);
-            const clearance = spread && i === count - 1 ? spare - (count - 1) * spacing :
-              (i < gaps ? spacing : 0) + (pages ? pages.margins[i] : 0);
-            return <View key={key} testID={'stock.' + key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
-              onLayout={event => {
-                const target = web && Reflect.get(event.nativeEvent, 'target');
-                const w = target?.getBoundingClientRect?.().width || event.nativeEvent.layout.width;
-                setWidths(previous => previous[i] === w ? previous : previous.map((width, index) => index === i ? w : width));
-              }}
-              accessible accessibilityRole="text" focusable tabIndex={0} onFocus={focus}
-              accessibilityLabel={owner ? owner + ', ' + description : description}>
-              {change && <View testID="stock.highlight" aria-hidden pointerEvents="none"
-                style={[s.changed, {right: -Math.min(2, Math.max(0, clearance))}]} />}
-              <StockIcon player={player} resource={key} iconSize={iconSize} />
-              <Text style={[number, {fontSize: size.stock}]}>{amount ?? '?'}</Text>
-              <Text style={[number, {fontSize: size.metric, color}]} onLayout={onColumns && (event => {
-                const w = event.nativeEvent.layout.width;
-                setRates(previous => previous[i] === w ? previous : previous.map((rate, index) => index === i ? w : rate));
-              })}>{production ?? '?'}</Text>
-            </View>;
-          })}
+        {/* Around the row, not inside it: on the web a paged row lays out its direct children. */}
+        <PhoneScale value={textScale * fit}>
+          <ScrollView ref={row} horizontal scrollsToTop={false} scrollEnabled={overflow} pagingEnabled={paged}
+            onScroll={scroll} scrollEventThrottle={32}
+            onScrollBeginDrag={() => {atEnd.current = false; touching.current = false;}} onScrollEndDrag={remember} onMomentumScrollEnd={remember}
+            showsHorizontalScrollIndicator={false}
+            onContentSizeChange={measured ? undefined : setContent} contentContainerStyle={{...s.inventory, gap: spacing}}>
+            {items.map(({key, amount, production}, i) => {
+              const change = deltas?.[key];
+              const description = stockLabel(player, items[i], change);
+              const color = productionColor(production);
+              const clearance = spread && i === count - 1 ? spare - (count - 1) * spacing :
+                (i < gaps ? spacing : 0) + (pages ? pages.margins[i] : 0);
+              return <View key={key} testID={'stock.' + key} style={[s.unit, pages && {marginLeft: i === 0 ? pages.leading : 0, marginRight: pages.margins[i]}]}
+                onLayout={event => {
+                  const target = web && Reflect.get(event.nativeEvent, 'target');
+                  const w = target?.getBoundingClientRect?.().width || event.nativeEvent.layout.width;
+                  setWidths(previous => previous[i] === w ? previous : previous.map((width, index) => index === i ? w : width));
+                }}
+                accessible accessibilityRole="text" focusable tabIndex={0} onFocus={focus}
+                accessibilityLabel={owner ? owner + ', ' + description : description}>
+                {change && <View testID="stock.highlight" aria-hidden pointerEvents="none"
+                  style={[s.changed, {right: -Math.min(2, Math.max(0, clearance))}]} />}
+                <StockIcon player={player} resource={key} iconSize={iconSize} />
+                <Text style={[number, {fontSize: size.stock}]}>{amount ?? '?'}</Text>
+                <Text style={[number, {fontSize: size.metric, color}]} onLayout={onColumns && (event => {
+                  const w = event.nativeEvent.layout.width;
+                  setRates(previous => previous[i] === w ? previous : previous.map((rate, index) => index === i ? w : rate));
+                })}>{production ?? '?'}</Text>
+              </View>;
+            })}
 
-          {/* An ancestor responder prevents native scrolling. Let the strip give a drag to its own scroll view. */}
-          {tap && <View testID="game.stockTouch" style={StyleSheet.absoluteFill} accessible={false}
-            onStartShouldSetResponder={() => true}
-            onResponderGrant={() => {touching.current = true;}}
-            onResponderTerminate={() => {touching.current = false;}}
-            onResponderRelease={event => {
-              if (!touching.current) return;
-              touching.current = false;
-              tap(event);
-            }} />}
-        </ScrollView>
+            {/* An ancestor responder prevents native scrolling. Let the strip give a drag to its own scroll view. */}
+            {tap && <View testID="game.stockTouch" style={StyleSheet.absoluteFill} accessible={false}
+              onStartShouldSetResponder={() => true}
+              onResponderGrant={() => {touching.current = true;}}
+              onResponderTerminate={() => {touching.current = false;}}
+              onResponderRelease={event => {
+                if (!touching.current) return;
+                touching.current = false;
+                tap(event);
+              }} />}
+          </ScrollView>
+        </PhoneScale>
         {overflow && (cue ?
           <View aria-hidden pointerEvents="none" style={{width: size.head, height: size.head, alignItems: 'center', justifyContent: 'center'}}>
             <Arrow direction={cue} color={c.gold} style={{width: size.head - 2}} />
@@ -609,7 +714,7 @@ export function Inventory({player, rival, owner, changes, onColumns}: {
       </View>
     </>
   );
-}
+}, same);
 
 type Points = PublicPlayer['victoryPointsBreakdown'];
 
@@ -619,7 +724,7 @@ function ScoreRow({points, category}: {points: Points; category: keyof typeof ca
   const details = sources(points, category);
   return (
     <View>
-      <View style={s.row}>
+      <View style={[s.row, {minHeight: layout.tap}]}>
         <Text style={[s.body, s.grow]}>{label}</Text>
         {!!details.length && (
           <Control
@@ -713,7 +818,7 @@ export function BoardSummary({view, player, roster = false, hidden, showTotals =
       {points && ended && !scoreBreakdown(points) ? <Text style={s.body}>Breakdown unavailable</Text> :
         points && (ended || expanded) && <View style={s.panel}>
           <Text style={type.strong}>Score breakdown</Text>
-          {scoreKeys.map(category => <ScoreRow key={category} points={points} category={category} />)}
+          <View>{scoreKeys.map(category => <ScoreRow key={category} points={points} category={category} />)}</View>
         </View>}
     </View>
   );
@@ -735,7 +840,7 @@ function PlayerRows({view, rows, select}: {
         const key = boardKey(player);
         const unique = boardSeat(view, key);
         const open = seated && unique ? select : undefined;
-        const title = seatName(player) + (viewerSeat(view, player) ? ' (you)' : '');
+        const title = fullName(view, player) + (viewerSeat(view, player) ? ' (you)' : '');
         const place = rank ? (shared ? 'Tied ' : '') + '#' + rank + '  ' : '';
         const value = playerState(view, player);
         const scores = <>
@@ -744,7 +849,7 @@ function PlayerRows({view, rows, select}: {
         </>;
         return (
           <Control onTouchStart={keepTouch} key={unique ? key : index} testID={'player.' + player.color} accessibilityRole="button"
-            accessibilityLabel={[place + title, 'Seat ' + seatNumber(player.color), player.terraformRating + ' TR', value].filter(Boolean).join(', ')}
+            accessibilityLabel={[place + title, player.terraformRating + ' TR', value].filter(Boolean).join(', ')}
             disabled={!open} accessibilityHint={open && "Open board"} style={[s.row, s.compact]} onPress={event => open?.(player, event)}>
             <SeatMark seat={player} passed={value === 'Passed'} scale={fontScale} />
             {stacked ? <View style={[s.grow, s.stack]}>
@@ -776,7 +881,7 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
     return () => visibility(false);
   }, [canReview, reviewing, visibility]);
   if (!rows.length) return null;
-  const title = winners.map(row => seatName(row.player)).join(', ') + (winners.length > 1 ? ' tie for first' : ' wins');
+  const title = winners.map(row => row.name).join(', ') + (winners.length > 1 ? ' tie for first' : ' wins');
   return (
     <View style={s.section}>
       <View style={s.stack}>
@@ -803,10 +908,10 @@ function Results({view, onPlayers, onRematch}: {view: PlayerView; onPlayers: (pl
   );
 }
 
-export function Waiting({view, onCards, onMars, onActivity, onPlayers, onRematch, children}: {
+export function Waiting({view, onPlayers, onRematch, children}: {
   children?: React.ReactNode;
   onRematch: () => void;
-  view: PlayerView; onCards: () => void; onMars: () => void; onActivity: () => void; onPlayers: (player?: PublicPlayer) => void;
+  view: PlayerView; onPlayers: (player?: PublicPlayer) => void;
 }) {
   const scale = phoneScale(useWindowDimensions().width);
   if (view.game.phase === 'end') return <Results view={view} onPlayers={onPlayers} onRematch={onRematch} />;
@@ -817,9 +922,6 @@ export function Waiting({view, onCards, onMars, onActivity, onPlayers, onRematch
         <Text style={type.heading}>{waitingTitle(view)}</Text>
       </View>
       {children}
-      <Button scaled soft icon="albums-outline" label="Cards" onPress={guardNextPress(onCards)} />
-      <Button scaled soft icon="planet-outline" label="Mars" onPress={guardNextPress(onMars)} />
-      <Button scaled soft icon="time-outline" label="Recent activity" onPress={guardNextPress(onActivity)} />
     </View>
   );
 }

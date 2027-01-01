@@ -56,6 +56,7 @@ The proposed Worker configuration enables Workers Logs and disables invocation l
 - `move_rejected` means validation rejected a move. Check for repeat failures on the same game. `move_failed` and `table_unavailable` warrant checking Worker errors. Stale replies (409) are expected and excluded.
 - `incompatible_save` means recovery could not reproduce a saved decision. Preserve the save and check the rules version before deploying a compatible build.
 - `push_retry` indicates a retryable delivery problem. `push_exhausted` means the last attempt failed. `push_registration_removed` means an installation became invalid. `push_rejected` means the provider rejected delivery. `alarm_failed` indicates the table failed to obtain a delivery result. Inspect subsequent events for the same game before taking action.
+- `prepare_failed` means the finished views of a table could not be made ready or stored after an answer. The game itself is saved and works. It only answers more slowly until its object restarts.
 
 These are diagnostic events. They do not page anyone, poll dormant tables or send extra pushes. The public health endpoint does not expose them.
 

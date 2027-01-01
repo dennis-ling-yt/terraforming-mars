@@ -46,8 +46,8 @@ test('finished and reopened games offer the review, preserving Rematch and the o
     assert.match(text(id('review.scores')), /Fern wins by 1 VP/);
     assert.match(text(id('review.scores')), /Terraform rating.*Milestones.*Awards.*Greenery.*Cities.*Cards.*Total/);
     assert.doesNotMatch(text(get('aside')), /Private card/);
-    assert.match(text(id('review.yellow')), /Fern.*Seat 3.*#1/);
-    assert.match(text(id('review.blue')), /Sol.*Seat 4.*#3/);
+    assert.match(text(id('review.yellow')), /^Fern#1/);
+    assert.match(text(id('review.blue')), /^Sol#3/);
     assert.ok(get('[aria-label="Sol, Cards, -1 VP"]'));
     assert.ok(!id('review.pace'));
     await tap('review.tab.pace');
@@ -147,10 +147,11 @@ for (const width of [375, 440]) {
     await tap('review.open');
     assert.ok(Reflect.get(native(id('review.columns')), 'horizontal'));
     assert.ok(!id('review.columns').contains(id('review.labels')));
-    assert.match(text(id('review.green')), /Lunar Expedition/);
+    assert.match(text(id('review.green')), /Lunar \u200bExpedition/);
     assert.ok(id('review.scores').closest('aside')?.querySelector('[data-art="backdrop"]'));
     assert.equal(native(id('review.green').firstElementChild!).style.justifyContent, 'flex-end');
     assert.equal(native(id('review.labels').firstElementChild!).style.alignItems, 'flex-start');
+    assert.equal(native(id('review.labels').firstElementChild!).style.justifyContent, 'flex-end');
     const scroller = id('review.columns');
     assert.equal(Reflect.get(native(scroller), 'showsHorizontalScrollIndicator'), true);
     assert.match(text(id('review.labels')), /5 players/);
@@ -183,18 +184,18 @@ test('a surviving global series keeps the generation axis when VP and oceans are
   assert.ok(id('review.chart.oxygen').querySelector('[data-id="review.tick.3"]'));
 });
 
-test('coincident values and shared names keep distinct spoken seats and black keeps a visible outline', async t => {
+test('coincident values and shared names keep distinct spoken colors and black keeps a visible outline', async t => {
   const view = game(5);
   view.players[0].name = view.players[4].name;
   const {tap, get, id, text} = await draw(t, play(view));
   await tap('review.open');
-  assert.match(text(id('review.scores')), /Orion \(Seat 5\) wins/);
-  assert.ok(get('[aria-label="Orion, Seat 5, #1"]'));
-  assert.ok(get('[aria-label="Orion (Seat 4), Total VP, 42"]'));
+  assert.match(text(id('review.scores')), /Orion \(black\) wins/);
+  assert.ok(get('[aria-label="Orion (black), #1"]'));
+  assert.ok(get('[aria-label="Orion (blue), Total VP, 42"]'));
   await tap('review.tab.pace');
   await tap('review.generation');
   await tap(get('[aria-label="Go to generation 1"]'));
-  for (const seat of [4, 5]) assert.ok(get('[aria-label="Orion (Seat ' + seat + '), 22 VP"]'));
+  for (const color of ['blue', 'black']) assert.ok(get('[aria-label="Orion (' + color + '), 22 VP"]'));
   assert.ok(id('review.outline.black'));
 });
 
@@ -262,6 +263,7 @@ test('three short score headings fit at 375 and scrolling columns accommodate lo
   const {id, tap, render} = await draw(t, play(game()));
   await tap('review.open');
   assert.equal(Reflect.get(native(id('review.columns')), 'scrollEnabled'), false);
+  assert.equal(native(id('review.labels').firstElementChild!).style.justifyContent, 'center');
   await render(play(game(5)));
   assert.equal(Reflect.get(native(id('review.columns')), 'scrollEnabled'), true);
   const width = native(id('review.green')).style.width;

@@ -1,4 +1,4 @@
-import {activityText} from './computers.ts';
+import {activityText} from './promptWords.ts';
 import React, {useLayoutEffect, useRef, useState} from 'react';
 import {Text, View} from './Phone';
 import {AccessibilityInfo, ActivityIndicator, ScrollView, useWindowDimensions} from 'react-native';
@@ -8,15 +8,15 @@ import {localDate} from './localDate.ts';
 import {retryDelay} from './updates';
 import {Control, styles as s, c, Tool, Button} from './UI';
 import {layout, smallCard, type} from './design';
-import {Covered} from './navigation';
+import {Covered} from './cover';
 import {CardRow} from './CardRow';
 import {NamedPlayer} from './NamedPlayer';
-import {ActionResults, actionCard, describedAction, Tile} from './ActionResults';
-import {actionRows, actorLine, groups} from './activityGroups';
+import {ActionResults, actionCard, describedAction} from './ActionResults';
+import {presentRows, type DisplayEntry} from './activitySummary';
+import {actorLine, groups} from './activityGroups';
+import ActivityLine from './ActivityLine';
 import {activityPlacement, type PlacementLink} from './presentation';
 import {boardKey, namedPlayerByColor, viewerSeat, type ActivityEntry, type PlayerView, type Space} from './game';
-
-const ActivityLine = React.lazy(() => import('./ActivityLine'));
 
 type Targets = {
   names: Record<string, string>;
@@ -38,12 +38,12 @@ type Props = Targets & {
 type LogProps = Omit<Props, 'clearance' | 'view' | 'direct'> & {
   generation: number;
   viewer?: string;
+  owner?: string;
   live: boolean;
   firstBottom: (value: number) => void;
 };
 
 function Log({id, token, viewer, generation, live, revision, foreground, visible, expired, ...targets}: LogProps) {
-  const covered = React.useContext(Covered);
   const [log, setLog] = useState<{
     id: string; token: string; viewer?: string; attempt?: number; marker?: string; entries?: ActivityEntry[]; error?: boolean;
   }>({id, token, viewer});
@@ -88,8 +88,7 @@ function Log({id, token, viewer, generation, live, revision, foreground, visible
     </LogPart>
   );
   if (!log.entries) return retry || <LogPart style={{marginTop: layout.gap}}><ActivityIndicator color={c.mint} /></LogPart>;
-  if (!log.entries.length) return retry || <LogPart style={{marginTop: layout.gap}}><Text style={s.muted}>No activity yet.</Text></LogPart>;
-  return <>{retry}<Covered value={covered || !visible}>
+  return <>{retry}<Covered value={!visible}>
     <Entries key={viewer} {...targets} entries={log.entries} year={new Date().getFullYear()} />
   </Covered></>;
 }
@@ -99,40 +98,38 @@ const Picking = React.createContext(false);
 
 function LogPart(props: React.ComponentProps<typeof View>) {
   const hidden = React.useContext(Picking);
-  return <View {...props} style={[props.style, hidden && {opacity: 0}]} aria-hidden={hidden} pointerEvents={hidden ? 'none' : 'auto'} />;
+  return <View {...props} collapsable={false} style={[props.style, hidden && {opacity: 0}]} aria-hidden={hidden} pointerEvents={hidden ? 'none' : 'auto'} />;
 }
 
 const time = new Intl.DateTimeFormat(undefined, {hour: 'numeric', minute: '2-digit'});
 
-const Entries = React.memo(function Entries({entries, spaces, locate, names, year, firstBottom}: {
-  entries: ActivityEntry[]; year: number; firstBottom: LogProps['firstBottom'];
+const Entries = React.memo(function Entries({entries, spaces, locate, names, owner, year, firstBottom}: {
+  entries: ActivityEntry[]; year: number; owner?: string; firstBottom: LogProps['firstBottom'];
 } & Targets) {
-  const {rows: actions, links} = actionRows(entries);
-  const rows = groups(actions);
+  const {rows: actions, links} = presentRows(entries.slice().reverse(), names, entry => activityPlacement(entry, spaces, entry.history?.actor, locate)?.tile, undefined, owner, true);
+  const rows = groups(actions.reverse());
   let lastDay: string | undefined;
   const {width, fontScale} = useWindowDimensions();
-  function line(entry: ActivityEntry, nested = false) {
+  if (!rows.length) return <LogPart style={{marginTop: layout.gap}}><Text style={s.muted}>No activity yet.</Text></LogPart>;
+  function line(entry: DisplayEntry) {
+    if (entry.display) return <ActionResults entry={entry} names={names} spaces={spaces} locate={locate} tiles={links(entry)} />;
     const color = entry.history?.actor;
     const actor = color && names[color];
     const placement = activityPlacement(entry, spaces, actor, locate);
-    if (nested && placement && color && entry.history?.tile && !entry.parts && entry.text.startsWith('Placed ')) {
-      return <Tile names={names} spaces={spaces} locate={locate} tiles={links(entry)} justifyContent="flex-start"
-        effect={{kind: 'tile', tileType: placement.tile, space: entry.history.tile.id, player: color}} />;
-    }
     const plain = <Text pointerEvents="none" style={type.body}>{activityText(entry.text)}</Text>;
-    return !entry.parts && !placement ? plain : <React.Suspense fallback={placement ? null : plain}>
-      <ActivityLine key={JSON.stringify(entry)} entry={entry} visible placement={placement} history />
-    </React.Suspense>;
+    return !entry.parts && !placement ? plain :
+      <ActivityLine key={JSON.stringify(entry)} entry={entry} placement={placement} history flat />;
   }
   return <>
     {rows.map(({key, root, results}, i) => {
       const card = actionCard(root);
       const printed = card?.printed;
-      const recorded = root.history?.actor;
-      const actor = root.actor ?? (!root.private && recorded && root.text.startsWith(names[recorded] + ' ') ? recorded : undefined);
+      const tiles = links(root);
+      const recorded = root.display?.actor ?? root.history?.actor;
+      const actor = root.actor ?? (!root.private && recorded && (root.display || root.text.startsWith(names[recorded] + ' ')) ? recorded : undefined);
       const name = actor && names[actor];
       const address = root.private && root.text.startsWith('You ') ? 'You' : name;
-      const described = !!name && describedAction(root, card);
+      const described = root.display || !!name && describedAction(root, card);
       const column = printed ? width / fontScale < 205 : fontScale > 1.5;
       const day = localDate(root.timestamp, false, year);
       const showDay = day !== lastDay;
@@ -152,7 +149,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
         }} style={{
           flexDirection: column ? 'column' : 'row', gap: printed ? 12 : column ? 0 : layout.small,
           paddingTop: printed ? 11 : layout.small,
-          paddingBottom: printed ? 11 : results.at(-1)?.history?.tile ? 0 : layout.small,
+          paddingBottom: printed || tiles.length || root.display?.changes?.some(e => e.kind === 'resource' && e.on) ? 11 : layout.small,
           alignItems: !column && !results.length && !root.private ? 'center' : 'stretch',
         }}>
           <LogPart style={{flex: column ? undefined : 1, gap: 2}} testID="history.body">
@@ -161,7 +158,7 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
               <Text style={type.small}>{clock}</Text>
             </View>
             {root.private && <Text style={[type.strong, {color: c.gold}]}>Only you</Text>}
-            {described ? <ActionResults entry={root} names={names} spaces={spaces} locate={locate} tiles={links(root)} /> :
+            {described ? <ActionResults entry={root} names={names} spaces={spaces} locate={locate} tiles={tiles} /> :
               line(actorLine(root, address))}
             {results.map((result, index) => {
               const date = localDate(result.timestamp, false, year);
@@ -169,17 +166,17 @@ const Entries = React.memo(function Entries({entries, spaces, locate, names, yea
               const changed = date !== previousDay || at !== previousTime;
               previousDay = date;
               previousTime = at;
-              return <View key={results.length - index} style={{gap: 2}}>
+              return <View key={JSON.stringify([results.length - index, result])} style={{gap: 2}}>
                 {changed && <Text style={type.small}>Results at {at}{date !== day && ' · ' + date}</Text>}
                 <View style={[s.row, {gap: layout.small}]}>
                   <Ionicons name="return-down-forward" accessibilityLabel="Direct result" size={16} color={c.muted} />
-                  <View style={{flex: 1}}>{line(actorLine(result, name), true)}</View>
+                  <View style={{flex: 1}}>{line(actorLine(result, name))}</View>
                 </View>
               </View>;
             })}
           </LogPart>
           {printed && <LogPart>
-            <CardRow key={JSON.stringify(root)} card={{name: card.name}} played recap width={126} measurements={smallCard} />
+            <CardRow key={JSON.stringify({...root, display: undefined, notes: undefined})} card={{name: card.name}} played recap width={126} measurements={smallCard} />
           </LogPart>}
           <LogPart style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: c.line}} />
         </View>
@@ -308,15 +305,15 @@ export default function Activity({view, direct, revision, foreground, visible, c
             <Control accessibilityRole="button" accessibilityLabel={'Go to generation ' + n}
               accessibilityState={{selected: n === current}} key={n}
               style={s.icon} onPress={() => jump(n)}>
-              <Text style={[s.head, {color: n === current ? c.mint : c.white}]}>{n}</Text>
+              <Text style={[s.head, {color: n === current ? c.cyan : c.muted}]}>{n}</Text>
             </Control>
           ))}
         </ScrollView>}
       </View>
       <Picking value={menu}>
-        <Log {...props} names={names} viewer={viewerSeat(view) ? boardKey(view.thisPlayer) : undefined} key={current} visible={visible && !menu} generation={current}
+        <Log {...props} names={names} viewer={viewerSeat(view) ? boardKey(view.thisPlayer) : undefined} owner={view.color} key={current} visible={visible && !menu} generation={current}
           live={current === generation} foreground={visible && foreground}
-          firstBottom={setFirst} revision={current === generation ? revision : undefined} />
+          firstBottom={setFirst} revision={current === generation ? revision : view.version?.slice(0, 8)} />
       </Picking>
     </ScrollView>
   );

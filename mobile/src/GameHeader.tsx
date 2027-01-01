@@ -1,51 +1,79 @@
 import React, {useState} from 'react';
+import * as RN from 'react-native';
 import {Text, View} from './Phone';
-import {ActivityIndicator, Platform, type LayoutChangeEvent, PixelRatio, ScrollView, StyleSheet, View as MeasuredRow, type ViewStyle, useWindowDimensions} from 'react-native';
+import {Platform, type LayoutChangeEvent, PixelRatio, ScrollView, StyleSheet, View as MeasuredRow, type ViewStyle, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, display, layout, phoneScale, size} from './design';
 import {boardKey, viewerSeat, type PlayerView, type PublicPlayer} from './game';
 import {BoardIcon} from './GameIcon';
 import {draftPrompt, limits} from './turnGuide';
-import {Control, Tool} from './UI';
+import {Control, type Off, Tool} from './UI';
 import {balances, stockLabel} from './inventory';
-import {Inventory, rowPages, Seats, StockDisclosure, stripSpacing, useRowStops} from './Players';
+import {Inventory, rowPages, Seats, useStockDisclosure, stripSpacing, useRowStops} from './Players';
 import {guardNextPress, PressGuard, pressGuard, pressContact, pressStart, pressTime} from './turnDraft';
 import {keepTouch} from './gameSwipes';
 import type {StepBack} from './navigation';
+import {same} from './same';
+import {offstage} from './StockTable';
 import type {TimedFeedback} from './moveFeedback';
 
 type Props = {
   title: string; view: PlayerView; player: PublicPlayer; select?: (seat: PublicPlayer) => void;
-  onBack: () => void; retry?: () => void; busy: boolean; updating?: boolean;
+  onBack: () => void; retry?: () => void; busy: Off; updating?: Off;
+
+  // True while a sheet above the header has its own way out. Nothing else stops a player from leaving the game.
+  sheet?: boolean;
   stepBack?: StepBack;
   draftRoster?: boolean;
   roster?: boolean;
   actionMenu?: boolean;
+  // Keeps its place and sizes out of sight, so it returns without being laid out again.
+  hidden?: boolean;
   onMars?: () => void;
-  onStockLayout?: (bottom: number) => void;
+  // The height of the header, and how much of it is empty below the resource line.
+  onStockLayout?: (bottom: number, spare: number) => void;
   navigationKey?: string;
   lastStep?: PressGuard;
   changes?: Pick<TimedFeedback, 'resources' | 'expiresAt'>;
 };
 
 const gamesWidth = 58;
+const barTop = 4;
 
-export function GameHeader({title, view, onMars, onStockLayout, select, draftRoster, roster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, changes}: Props) {
+// The circle that turns around Home or Back during a check. The phone's own spinner has no room for a symbol inside.
+function CheckRing({size, left}: {size: number; left: number}) {
+  const [turn] = useState(() => typeof RN.Animated?.loop === 'function' ? new RN.Animated.Value(0) : undefined);
+  React.useEffect(() => {
+    if (!turn) return;
+    const spin = RN.Animated.loop(RN.Animated.timing(turn, {toValue: 1, duration: 900, easing: RN.Easing.linear,
+      useNativeDriver: Platform.OS !== 'web', isInteraction: false}));
+    spin.start();
+    return () => spin.stop();
+  }, [turn]);
+  const Ring = turn ? RN.Animated.View : View;
+  return <Ring accessible accessibilityRole="progressbar" accessibilityLabel="Updating game" style={[s.ring, {
+    width: size, height: size, left: left + (layout.tap - size) / 2, top: barTop + (layout.tap - size) / 2,
+    transform: turn && [{rotate: turn.interpolate({inputRange: [0, 1], outputRange: ['0deg', '360deg']})}],
+  }]} />;
+}
+
+export const GameHeader = React.memo(function GameHeader({hidden, title, view, onMars, onStockLayout, select, draftRoster, roster, actionMenu, onBack, stepBack, navigationKey, lastStep, retry, busy, updating, sheet, changes}: Props) {
   const {game, thisPlayer} = view;
   const [guard] = useState(() => lastStep ?? new PressGuard());
-  const table = React.useContext(StockDisclosure);
+  const table = useStockDisclosure();
   const closeLabel = Platform.OS === 'web' && table?.open ? 'Close resource table' : undefined;
-  const key = [table?.open, navigationKey, stepBack?.label, stepBack?.path, busy, updating].join('/');
+  const key = [table?.open, navigationKey, stepBack?.label, stepBack?.path, sheet].join('/');
 
   // Releases from a previous step must never reach either of the new controls.
-  const contact = React.useMemo<{live: boolean; start?: ReturnType<typeof pressContact>}>(() => ({live: false}), [key]);
+  const contact = React.useMemo<{live: boolean; steps?: boolean; start?: ReturnType<typeof pressContact>}>(() => ({live: false}), [key]);
   React.useLayoutEffect(() => {
-    contact.live = !busy && !updating;
+    contact.live = !sheet;
+    contact.steps = !busy && !updating;
     return () => {contact.live = false;};
-  }, [contact, busy, updating]);
+  }, [contact, busy, updating, sheet]);
   const stock = viewerSeat(view) ? thisPlayer : undefined;
   const deltas = changes && changes.expiresAt > Date.now() ? changes.resources : undefined;
-  const nested = stepBack && !updating;
+  const nested = !!stepBack;
   const {width, height, fontScale} = useWindowDimensions();
   const normal = useState<Record<string, number>>({});
   const delayed = useState<Record<string, number>>({});
@@ -57,6 +85,16 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const scale = phoneScale(width);
   const {inset: strip, reserve} = stripSpacing(width, fontScale);
   const seats = !draftRoster && !roster;
+  const lift = seats ? -reserve : 0;
+  const below = roster ? 0 : layout.small;
+
+  // The resource line's tap area can reach past the line drawn under it.
+  const drawn = React.useRef({header: 0, lines: 0}).current;
+  const place = (next: Partial<typeof drawn>) => {
+    Object.assign(drawn, next);
+    const line = lift + drawn.lines;
+    onStockLayout?.(drawn.header, drawn.lines && Math.max(layout.tap, line + below) - line);
+  };
   const drafting = draftRoster || !!draftPrompt(view);
   // The 44 pt targets extend beyond the visible Home, Back and Games edges.
   const gamesInset = nested && !retry ? Math.max(4, (gamesWidth - 39 * scale * fontScale) / 2) : 0;
@@ -72,11 +110,12 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const [available, setAvailable] = useState({frame, width: expected});
   const viewport = available.frame === frame ? available.width : expected;
   const tight = viewport / fontScale < 260 || !!retry;
-  const compact = tight || drafting || (vp !== undefined && game.generation >= 10);
-  const wide = viewport >= 276 * scale && !tight && !drafting;
-  const draftSize = [viewport, scale, fontScale, vp, game.generation, game.temperature, game.oxygenLevel, game.oceans].join('/');
+  const fullSize = [viewport, scale, fontScale, vp, game.generation, game.temperature, game.oxygenLevel, game.oceans].join('/');
   const [reduced, setReduced] = useState('');
-  const draft = drafting && !tight && reduced !== draftSize;
+  const shrunk = reduced === fullSize;
+  const compact = tight || drafting || shrunk || (vp !== undefined && game.generation >= 10);
+  const wide = viewport >= 276 * scale && !tight && !drafting && !shrunk;
+  const draft = drafting && !tight && !shrunk;
   const valueStyle = [s.value, wide && s.large, draft && {fontSize: size.head}];
   const sizing = React.useMemo(() => ({tight, wide, draft, vp, scale, fontScale, delayed: !!retry}),
     [tight, wide, draft, vp, scale, fontScale, !!retry]);
@@ -98,9 +137,9 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const right = nested ? edgeGap + gamesInset : 0;
   const spaces = keys.length - 1;
   const free = room + trim;
-  const spacing = Math.min(free / spaces, nested ? (free + right) / (spaces + 1) : Infinity,
-    (free + left + right) / (spaces + (nested ? 2 : 1)));
-  const enlarged = fontScale > 2.5 || (fontScale > 1 && measured && room < spaces * 4);
+  const shared = (free + left + right) / (spaces + (nested ? 2 : 1));
+  const spacing = nested ? shared : Math.min(free / spaces, shared);
+  const enlarged = fontScale > 2.5 || (fontScale > 1 && measured && (nested ? shared < 6 : room < spaces * 4));
   const minimumGap = !retry && enlarged ? 12 : 4;
   const gap = retry || !measured ? minimumGap : Math.max(minimumGap, Math.floor(spacing * 2) / 2);
   const retryGap = retry && drafting ? 12 : gap;
@@ -109,12 +148,16 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const fits = measured && widths.retry + retryGap + retryStats <= viewport;
   const overflow = retry ? !fits : measured ? gap > spacing : content > viewport;
   const paddingLeft = overflow ? 0 : Math.max(0, gap - left);
+
+  // Back and Games are narrower than their tap areas. The values may start under those edges to keep every gap equal.
+  const under = nested && measured && !retry && !overflow ?
+    {marginLeft: Math.min(0, gap - left), marginRight: Math.min(0, gap - right)} : undefined;
   const page = overflow ? Math.max(0, viewport - layout.gap - indicator) : 0;
 
   // Keep the compact size for these values even after the smaller measurements fit.
   React.useLayoutEffect(() => {
-    if (draft && measured && overflow && currentSizing.current === sizing) setReduced(draftSize);
-  }, [draft, measured, overflow, sizing, draftSize, widths]);
+    if ((draft || wide) && measured && overflow && currentSizing.current === sizing) setReduced(fullSize);
+  }, [draft, wide, measured, overflow, sizing, fullSize, widths]);
 
   // Retry shares a page only with a complete set of tracks.
   const separate = page > 0 && widths.retry + retryGap + widths.globals > page;
@@ -126,7 +169,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
   const pages = together ? {
     widths, styles: {}, stops: end > 0 && end <= page + retryGap + 1 ? [0, end] : [],
     targets: Object.fromEntries(keys.map(key => [key, separate || details.includes(key) ? end : 0])),
-  } : rowPages(pagedKeys, widths, page, gap, start, !retry && fontScale >= 1.5 ? left : 0);
+  } : rowPages(pagedKeys, widths, page, gap, start, !retry && (nested || fontScale >= 1.5) ? left : 0);
   const {scroll, focus, blur, reset} = useRowStops(page || viewport, pages, retry ? retryContent : content);
   const webStops = Platform.OS === 'web' ? scroll.snapToOffsets : undefined;
   React.useLayoutEffect(() => reset, [!!retry]);
@@ -194,24 +237,27 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
 
   // The stock can move without resizing when another tab adds or removes the seats.
   // On Players the chevron overlaps the switcher or open table and needs to receive taps above both.
+  // It is in front on every tab, because iOS takes the whole screen apart to change the order.
   return (
-    <View testID="game.header" style={roster && {zIndex: 1}} onLayout={event => onStockLayout?.(event.nativeEvent.layout.height)}>
-      <MeasuredRow aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing,
-        paddingTop: 4, paddingBottom: Math.max(0, strip + 11 * scale - layout.tap / 2)}]} onTouchStart={keepTouch}>
-        {updating ? <ActivityIndicator style={{width: layout.tap, height: layout.tap}} color={c.hot} accessibilityLabel="Updating game" />
-          : <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={busy}
-            onPressIn={event => {contact.start = pressContact(event);}}
-            onPress={event => {
-              const time = pressTime(event);
-              const blocked = guard.recent(pressStart(event, contact.start));
-              contact.start = undefined;
-              if (!contact.live || blocked) return;
-              if (table?.open) return table.toggle();
-              if (!stepBack) return onBack();
-              guard.record(time);
-              pressGuard.record(time, event.nativeEvent, 'action');
-              stepBack.back();
-            }} />}
+    <View testID="game.header" collapsable={false} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden}
+      style={[{zIndex: 1}, hidden && [{position: 'absolute', left: 0, right: 0}, offstage]]} onLayout={event => place({header: event.nativeEvent.layout.height})}>
+      <MeasuredRow collapsable={false} aria-hidden={Platform.OS !== 'web' && table?.open} style={[s.toolbar, {gap: edgeGap, paddingLeft: leading, paddingRight: trailing,
+        paddingTop: barTop, paddingBottom: Math.max(0, strip + 11 * scale - layout.tap / 2)}]} onTouchStart={keepTouch}>
+        <Tool key={'arrow/' + key} label={closeLabel ?? stepBack?.label ?? 'Back to games'} icon={stepBack ? 'chevron-back' : 'home-outline'} disabled={sheet || nested && !table?.open && (busy || updating)} style={{zIndex: 1}}
+          onPressIn={event => {contact.start = pressContact(event);}}
+          onPress={event => {
+            const time = pressTime(event);
+            const blocked = guard.recent(pressStart(event, contact.start));
+            contact.start = undefined;
+            if (!contact.live || blocked) return;
+            if (table?.open) return table.toggle();
+            if (!stepBack) return onBack();
+            if (!contact.steps) return;
+            guard.record(time);
+            pressGuard.record(time, event.nativeEvent, 'action');
+            stepBack.back();
+          }} />
+        {updating === true && <CheckRing size={Math.min(layout.tap, 36 * scale)} left={leading} />}
         <MeasuredRow ref={container} style={s.viewport} onLayout={event => {
           const width = event.nativeEvent.layout.width;
 
@@ -220,11 +266,11 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
           setAvailable(prev => prev.frame === frame && width > 0 && prev.width !== width ? {frame, width} : prev);
         }}>
           <ScrollView testID="game.stats" {...scroll} horizontal scrollsToTop={false} key={retry ? 'delayed' : 'stats'}
-            style={[{flex: 1}, webStops && {scrollSnapType: 'x mandatory'} as ViewStyle]} onContentSizeChange={retry ? setRetryContent : setContent}
+            style={[{flex: 1}, under, webStops && {scrollSnapType: 'x mandatory'} as ViewStyle]} onContentSizeChange={retry ? setRetryContent : setContent}
             contentContainerStyle={[s.stats, {gap, paddingLeft, paddingRight}]}>
             {!retry && identity}
             <MeasuredRow style={[s.stats, {gap: retryGap}, retry && {minWidth: page, justifyContent: 'space-between'}]}>
-              {retry && <Control visit={table?.visit} onPress={table?.open ? table.toggle : retry} disabled={busy}
+              {retry && <Control visit={table?.unchanged} onPress={table?.open ? table.toggle : retry} disabled={busy}
                 accessibilityRole="button" accessibilityLabel={closeLabel ?? 'Updates delayed. Retry'}
                 {...remember('retry')} style={[s.retry, {maxWidth: page || undefined, marginRight: separate ? Math.max(0, page - widths.retry) : 0}]}>
                 <Text accessibilityLiveRegion="polite" style={{color: c.warning, fontSize: size.small, flexShrink: 1}}>Updates delayed</Text>
@@ -235,7 +281,7 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
                 {track('temperature', '°', ' degrees Celsius')}
                 {track('oxygenLevel', '%', ' percent oxygen')}
                 {track('oceans', '', ' oceans')}
-                {onMars && <Control testID="game.scales" visit={table?.visit} accessibilityRole="button" accessibilityLabel={closeLabel ?? 'Show scales on Mars'}
+                {onMars && <Control testID="game.scales" visit={table?.unchanged} accessibilityRole="button" accessibilityLabel={closeLabel ?? 'Show scales on Mars'}
                   onPress={table?.open ? table.toggle : guardNextPress(onMars)} style={StyleSheet.absoluteFill} />}
               </MeasuredRow>
             </MeasuredRow>
@@ -250,7 +296,14 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
           {table?.open && <Control accessible={false} tabIndex={Platform.OS === 'web' ? -1 : undefined} onPress={table.toggle} style={StyleSheet.absoluteFill} />}
         </MeasuredRow>
         {nested && <Control key={'games/' + key} accessibilityRole="button" accessibilityLabel={closeLabel ?? 'Back to games'}
-          disabled={busy} onPress={() => {if (contact.live) (table?.open ? table.toggle : onBack)();}}
+          disabled={sheet} onPress={event => {
+            if (!contact.live) return;
+            if (table?.open) return table.toggle();
+
+            // A second tap would land on Settings.
+            pressGuard.record(pressTime(event), event.nativeEvent);
+            onBack();
+          }}
           style={[s.games, {maxWidth: Math.max(gamesWidth, width / 4)}]}>
           <Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>Games</Text>
         </Control>}
@@ -260,21 +313,24 @@ export function GameHeader({title, view, onMars, onStockLayout, select, draftRos
         accessibilityLabel={(table?.open ? 'Close' : 'Open') + ' resource table. Your resources'}
         accessibilityValue={{text: balances(stock).map(item => stockLabel(stock, item, deltas?.[item.key])).join('. ')}}
         accessibilityState={{expanded: !!table?.open}} visit={table?.visit}
-        onPress={table && (event => guardNextPress(() => table.toggle(event))(event))}
+        onPress={table?.toggle}
         style={s.stock}>
-        <View testID="game.stockLines" pointerEvents="box-none" style={[s.lines, {marginTop: seats ? -reserve : 0, marginBottom: roster ? 0 : layout.small,
+        <View testID="game.stockLines" pointerEvents="box-none" onLayout={event => place({lines: event.nativeEvent.layout.height})}
+          style={[s.lines, {marginTop: lift, marginBottom: below,
           paddingVertical: strip}]}>
           <Inventory onColumns={table?.onColumns} key={boardKey(stock)} player={stock} rival={false} changes={changes} />
-          {table && <View testID="game.disclosure" pointerEvents={roster ? 'box-none' : 'none'} aria-hidden style={s.disclosure}>
+          {table && <View style={s.cut} />}
+          {table && <View testID="game.disclosure" pointerEvents={roster ? 'box-none' : 'none'} aria-hidden style={[s.disclosure, roster && {backgroundColor: c.bg}]}>
             <Ionicons name={table.open ? 'chevron-up' : 'chevron-down'} color={c.cyan} size={15} allowFontScaling={false} accessible={false} />
           </View>}
         </View>
       </Control>}
     </View>
   );
-}
+}, same);
 
 const s = StyleSheet.create({
+  ring: {position: 'absolute', borderWidth: 2, borderRadius: 99, borderColor: c.hot + '33', borderTopColor: c.hot, pointerEvents: 'none'},
   games: {minWidth: gamesWidth, height: layout.tap, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
   toolbar: {flexDirection: 'row', alignItems: 'center'},
   stats: {flexDirection: 'row', alignItems: 'center'},
@@ -286,8 +342,11 @@ const s = StyleSheet.create({
   target: {...display, fontSize: size.caption, color: c.muted, fontVariant: ['tabular-nums']},
   disclosure: {
     position: 'absolute', left: '50%', width: 24, marginLeft: -12, height: 14, bottom: -7,
-    backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center',
+    alignItems: 'center', justifyContent: 'center',
   },
+
+  // Cuts the rule for the chevron without covering the changes a move shows just below it.
+  cut: {position: 'absolute', left: '50%', width: 24, marginLeft: -12, height: 4, bottom: -2, backgroundColor: c.bg},
   stock: {zIndex: 1, marginHorizontal: layout.gutter},
   lines: {borderColor: c.line, borderTopWidth: 1, borderBottomWidth: 1},
 });

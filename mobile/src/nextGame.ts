@@ -150,6 +150,11 @@ function matches(table: Table, view: PlayerView) {
     table.names.length === view.players.length && table.names.every(n => view.players.some(p => sameMember(n, p)));
 }
 
+// Whether the list of games describes this view, as far as the list can tell.
+export function listed(table: Table, view: PlayerView) {
+  return table.joined && !table.offline && !!table.turn === !!view.waitingFor && matches(table, view);
+}
+
 export function readyDestination(table: Table, view: PlayerView, account: string) {
   return joined(table, account) && lobbyGroup(table) === 'Your move' && owesChoice(view, account) &&
     matches(table, view) && (view.computerStatus === undefined || view.computerStatus === 'playing' ||

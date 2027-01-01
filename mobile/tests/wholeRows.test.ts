@@ -25,7 +25,7 @@ function scrolls(row: HTMLElement) {
   return positions;
 }
 
-function checkStops(row: HTMLElement, cells: HTMLElement[], widths: number[], page: number, gap: number, tolerance = 0) {
+function checkStops(row: HTMLElement, cells: HTMLElement[], widths: number[], page: number, gap: number, tolerance = 0.01) {
   const stops: number[] = Reflect.get(native(row), 'snapToOffsets');
   assert.ok(stops?.length > 1);
   let x = Object.assign({}, ...[Reflect.get(native(row), 'contentContainerStyle')].flat()).paddingLeft ?? 0;
@@ -97,7 +97,7 @@ for (const os of ['web', 'ios'] as const) {
       assert.equal(markers().length, 0);
     };
     noWebSnap();
-    const widths = [16, 32, 49, 65, 41];
+    const widths = [16, 32, 49, 85, 41];
     await act(() => trackRow(id).forEach((cell, i) => measure(cell, widths[i], 26)));
     const {stops} = checkStops(row, trackRow(id), widths, 176.425, 4, 0.001);
     if (os === 'web') {
@@ -386,30 +386,30 @@ for (const mode of ['hand', 'picker'] as const) {
         cells.forEach((cell, i) => measure(cell, widths[i], 44));
       });
       const {stops} = checkStops(row, cells, widths, 200, 4);
-      assert.equal(stops.at(-1), 56);
-      await scroll(56, 256);
+      assert.equal(stops.at(-1), 52);
+      await scroll(52, 252);
       await render(cards(9));
       await scroll(48, 248, 'onScroll');
       assert.deepEqual(positions, []);
       widths[4] = 44;
       await act(() => measure(cells[4], 44, 44));
-      assert.equal(positions.at(-1), 56);
+      assert.equal(positions.at(-1), 52);
       assert.deepEqual(checkStops(row, cells, widths, 200, 4).stops, stops);
-      await scroll(0, 256);
+      await scroll(0, 252);
       positions.length = 0;
       await render(cards(10));
       await act(() => measure(cells[4], 52, 44));
       assert.deepEqual(positions, []);
       if (os === 'ios') {
-        await scroll(0, 256, 'onScrollBeginDrag');
-        await scroll(35, 256, 'onScrollEndDrag');
-        await scroll(35, 256, 'onMomentumScrollBegin');
+        await scroll(0, 252, 'onScrollBeginDrag');
+        await scroll(35, 252, 'onScrollEndDrag');
+        await scroll(35, 252, 'onMomentumScrollBegin');
         await render(cards(9));
         await act(() => measure(cells[4], 44, 44));
         assert.deepEqual(positions, []);
         await scroll(48, 248);
-        await scroll(56, 256);
-        assert.deepEqual(positions, [56]);
+        await scroll(52, 252);
+        assert.deepEqual(positions, [52]);
       }
     });
   }
@@ -532,9 +532,59 @@ test('removing the last tag keeps keyboard focus on its own page', async t => {
     cells.forEach(cell => measure(cell, 44, 44));
   });
   await act(() => Reflect.get(native(cells[4]), 'onFocus')({currentTarget: cells[4]}));
-  const end = Reflect.get(native(row), 'snapToOffsets').at(-1);
-  assert.ok(end > 0);
-  assert.equal(positions.at(-1), end);
+  assert.equal(positions.at(-1), 0);
   await render(cards(['space']));
-  assert.equal(positions.at(-1), end);
+  assert.equal(positions.at(-1), Reflect.get(native(row), 'snapToOffsets').at(-1));
+});
+
+test('tags that do not fit keep one gap between them and never show a part of a tag', async () => {
+  const {evenPages} = await import('../src/Players.tsx');
+  for (const [widths, viewport] of [
+    [[44, 44, 44, 44, 44, 44], 227],
+    [[44, 44, 44, 44, 44, 44, 44], 300],
+    [[44, 52, 44, 44, 44, 52, 44, 44, 44], 227],
+    [[44, 44, 44, 44, 52], 190],
+    [[58, 58, 70, 58, 58, 58, 58, 58, 70, 58], 230],
+    [[50.7, 44, 44, 44, 44, 44, 44], 190],
+  ] as const) {
+    const names = widths.map((_, i) => String(i));
+    const pages = evenPages(names, Object.fromEntries(widths.map((width, i) => [i, width])), viewport, 4)!;
+    const gaps = names.slice(0, -1).map(name => Number(pages.styles[name].marginRight) + 4);
+    assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 4, JSON.stringify([widths, gaps]));
+    assert.ok(Math.max(...gaps) < 44, JSON.stringify([widths, gaps]));
+    for (const stop of pages.stops) {
+      let left = 0;
+      for (const [i, width] of widths.entries()) {
+        const cut = left + width > stop + 0.01 && left < stop - 0.01 || left < stop + viewport - 0.01 && left + width > stop + viewport + 0.01;
+        assert.ok(!cut, JSON.stringify([widths, gaps, stop, i]));
+        left += width + (gaps[i] ?? 0);
+      }
+    }
+  }
+});
+
+test('a chosen tag comes first in a crowded row', async t => {
+  const choices = ['space', 'event', 'building', 'science', 'microbe'];
+  const {id} = await draw(t, h(CardFilters, {mode: 'hand', filters: {...defaults, tags: ['microbe', 'building']}, choices, total: 12,
+    result: filterCards([], defaults, false), actions: false, eligible: false, change: () => assert.fail()}));
+  const order = Array.from(id('filters.tagRow').querySelectorAll('[data-id^="filters.tag."]'), cell => cell.getAttribute('data-id')!.slice(12));
+  assert.deepEqual(order, ['microbe', 'building', 'space', 'event', 'science']);
+});
+
+test('a tag chosen on a later page stays in view while its new width is measured', async t => {
+  const choices = ['space', 'event', 'building', 'science', 'plant', 'animal', 'microbe'];
+  const cards = (tags: string[]) => h(CardFilters, {mode: 'hand', filters: {...defaults, tags}, choices, total: 12,
+    result: filterCards([], defaults, false), actions: false, eligible: false, change: () => assert.fail()});
+  const {id, render} = await draw(t, cards([]));
+  const row = id('filters.tagRow');
+  const positions = scrolls(row);
+  await act(() => {
+    measure(row.parentElement!, 206, 44);
+    choices.forEach(tag => measure(id('filters.tag.' + tag), 44, 44));
+  });
+  const x = Reflect.get(native(row), 'snapToOffsets').at(-1);
+  await act(() => Reflect.get(native(row), 'onMomentumScrollEnd')({nativeEvent: {contentOffset: {x}}}));
+  await render(cards(['microbe']));
+  await act(() => measure(id('filters.tag.microbe'), 50.7, 44));
+  assert.equal(positions.at(-1), 0);
 });

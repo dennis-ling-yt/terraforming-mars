@@ -19,7 +19,7 @@ function play(waitingFor: Prompt, moves: unknown[], stock = player) {
     color: stock.color, thisPlayer: stock, players: [stock], requestId: 'one', waitingFor,
     cardsInHand: [], draftedCards: [], preludeCardsInHand: [], dealtProjectCards: [],
     game: {phase: 'action', generation: 2, gameOptions: {}, passedPlayers: [], spaces: [],
-      temperature: -14, oxygenLevel: 4, oceans: 6},
+      temperature: -14, oxygenLevel: 4, oceans: 6, awards: [{name: 'Banker', color: stock.color, scores: []}]},
   } as unknown as PlayerView;
   return h(PlaySession, {view, service: 'local', table: 'one', account: 'sol', title: 'Test', busy: false,
     onSubmit: move => moves.push(move), save() {}, onBack() {}, onRematch() {}, async onRefresh() {},
@@ -52,7 +52,7 @@ test('the card, split checks and refund use the card edges without a second sele
   for (const row of ['payment.split.0', 'payment.custom']) {
     if (row === 'payment.custom') await tap(row);
     assert.ok(id(row).querySelector('[data-icon="checkmark-circle"]'));
-    assert.equal(native(id(row)).style.borderBottomWidth, 0);
+    assert.equal(native(id(row)).style.borderBottomWidth, undefined);
     assert.ok(Reflect.get(native(id(row)), 'accessibilityState').checked);
   }
 });
@@ -116,6 +116,7 @@ for (const goal of ['milestone', 'award']) {
   test(goal + ' keeps the price in the payment choices and spoken total', async t => {
     const prompt = {...fee, title: 'Select how to pay for ' + goal, amount: 8, paymentOptions: {heat: true}};
     const {id, get, tap, text} = await draw(t, play(prompt, [], {...player, heat: 5}));
+    assert.match(text(), goal === 'award' ? /Fund Banker/ : /Claim a milestone/);
     assert.equal(text(id('payment.split.0')), '8 M€');
     assert.equal(text(id('payment.split.1')), '5 heat + 3 M€');
     assert.doesNotMatch(text(), /Balance|Cost 8 M€|0 M€ from resources/);

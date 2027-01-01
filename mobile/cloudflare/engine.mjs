@@ -64,6 +64,11 @@ function checkpoint(game) {
       if (card.warnings.size) warnings.push([seat, index, card.name, [...card.warnings]]);
     });
   });
+
+  // A restored game sets up its decks afresh. Drop what a discarded card was warned about, so that
+  // it is the same card if a game that goes on in memory deals it again.
+  const {drawPile, discardPile} = game.projectDeck;
+  for (const card of [...drawPile, ...discardPile]) card.clearWarnings();
   return {saved: copy(game.serialize()), warnings, tail: []};
 }
 
@@ -107,6 +112,23 @@ function restore(state) {
     // when a newer Worker cannot faithfully recover the previous decision.
     throw incompatible();
   }
+}
+
+// Games in memory, each tied to the one envelope it stands at. Nothing changes an envelope
+// once it exists, so its object identity is the key and no entry can be out of date.
+const games = new WeakMap();
+
+// Whoever takes a game files it again only when it still stands at an envelope. A game left
+// changed by a rejection, a preview or an exception is then never used a second time.
+function take(state, careful) {
+  const game = games.get(state);
+  games.delete(state);
+  return careful || !game ? restore(state) : game;
+}
+
+// Restores the game for the next command ahead of time.
+export function warm(state) {
+  if (!games.has(state)) games.set(state, restore(state));
 }
 
 function checkEvent(event, players) {
@@ -169,9 +191,9 @@ function isCommand(action) {
   }
 }
 
-export function create(names, draft = false, showVP = 'yours') {
+export function create(names, draft = false, showVP = 'yours', fastMode = false) {
   const stackRanking = draft === 'stack';
-  const {players, options} = preset(names, stackRanking || draft, showVP);
+  const {players, options} = preset(names, stackRanking || draft, showVP, fastMode);
   const seats = players.map((p) => new Player(p.name, p.color, false, 0, 'p' + crypto.randomUUID()));
   const game = Game.newInstance('g' + crypto.randomUUID(), seats, seats[0].id, 's' + crypto.randomUUID(),
     options, StrongRandom.newInstance());
@@ -180,37 +202,49 @@ export function create(names, draft = false, showVP = 'yours') {
   return stackRanking ? {...state, stackRanking: true} : state;
 }
 
-export function preview(state, seatIndex, actions) {
+export function preview(state, seatIndex, actions, careful) {
   if (state.ballot) throw new GameError(400, 'Finish ranking this pack first.');
   checkSteps(actions, isCommand);
   if (!Number.isInteger(seatIndex) || !state.requestIds[seatIndex]) {
     throw new GameError(409, 'There is no pending choice for this player.');
   }
-  return copy(previewSteps(restore(state), seatIndex, actions));
+  return copy(previewSteps(take(state, careful), seatIndex, actions));
+}
+
+export function requiredRequests(state) {
+  const game = take(state);
+  const required = pendingRequests(state, game.players.map(p => p.getWaitingFor()));
+  games.set(state, game);
+  return required;
 }
 
 // Optional draft repicks also have request IDs, but nobody is waiting for them.
-export function requiredRequests(state, prompts = restore(state).players.map(p => p.getWaitingFor())) {
+function pendingRequests(state, prompts) {
   return prompts.map((prompt, i) => prompt && !prompt.optional ? state.requestIds[i] : null);
 }
 
-export function play(state, seatIndex, action, onRequests) {
+// A careful play restores the game from its envelope before every command, whatever is in memory.
+export function play(state, seatIndex, action, onRequests, careful) {
   if (action?.type === 'staged') {
-    const review = preview(state, seatIndex, action.actions);
+    const review = preview(state, seatIndex, action.actions, careful);
     if (review.prompt) throw new GameError(400, 'Finish choosing before you confirm.');
     // Only Table persists the result and runs bots, once the entire chain
     // succeeds. Each native command retains its revision and replay event.
-    return action.actions.reduce((next, cmd, i) => play(next, seatIndex, cmd, i === 0 ? onRequests : undefined), state);
+    return action.actions.reduce((next, cmd, i) => play(next, seatIndex, cmd, i === 0 ? onRequests : undefined, careful), state);
   }
-  const game = restore(state);
+  const game = take(state, careful);
   if (!Number.isInteger(seatIndex) || seatIndex < 0 || seatIndex >= state.requestIds.length) {
     throw new GameError(400, 'Invalid seat.');
   }
   if (!state.requestIds[seatIndex]) throw new GameError(409, 'There is no pending choice for this player.');
   if (!isCommand(action)) throw new GameError(400, 'Choose an action.');
   const previous = game.players.map((p) => p.getWaitingFor());
-  onRequests?.(requiredRequests(state, previous));
-  if (state.ballot) return lockPack(game, state, seatIndex, action);
+  onRequests?.(pendingRequests(state, previous));
+  if (state.ballot) {
+    const next = lockPack(game, state, seatIndex, action);
+    games.set(next, game);
+    return next;
+  }
   const before = {
     phase: game.phase, generation: game.generation, active: game.activePlayer, count: game.activePlayer.actionsTakenThisGame,
     save: game.latestSave, logLength: game.gameLog.length,
@@ -254,6 +288,7 @@ export function play(state, seatIndex, action, onRequests) {
         result.ballot = beginRanking(game.generation, game.players.map(p => p.draftHand.map(c => c.name)));
       }
     }
+    games.set(result, game);
     return result;
   };
   try {
@@ -328,8 +363,8 @@ function visibleRows(id, log, marker, state) {
   if (state.tail.length && state.saved.phase === Phase.ACTION) {
     const unresolved = new Set(log.slice(state.saved.gameLog.length));
     for (const [i, row] of rows.entries()) {
-      if (!row.history?.action || !unresolved.has(row)) continue;
-      const {action, turn, ...history} = row.history;
+      if (!row.history || !unresolved.has(row)) continue;
+      const {action, turn, of, ...history} = row.history;
       rows[i] = {...row, history};
     }
   }
@@ -345,12 +380,20 @@ export function turnWindowFor(view, log, state) {
   const rows = visibleRows(view.id, log, exact ? cut.length : 0, state);
 
   const scope = exact ? 'turn' : cut === null ? 'start' : 'history';
-  return turnWindow(view.players, rows, scope, exact ? cut : undefined, cardInfo);
+  const window = turnWindow(view.players, rows, scope, exact ? cut : undefined, cardInfo);
+
+  // Your own actions are not in your Recap, so what they gave or took from another player stands alone there.
+  return {...window, entries: window.entries.map(entry =>
+    entry.actor && entry.actor !== view.color && entry.history?.actor === view.color ? {...entry, history: undefined} : entry)};
 }
 
-export function inspect(state, phone = false) {
+// Always restores the save itself, so it also proves that a later request can.
+// Builds the views of `seats`, by default all, and says in `summary` which seats owe a decision.
+export function inspect(state, phone = false, seats) {
   const game = restore(state);
-  const views = game.players.map((p, i) => {
+  const views = [];
+  for (const i of seats ?? game.players.keys()) {
+    const p = game.players[i];
     const view = Server.getPlayerModel(p);
     rankingPrompt(state, i, view);
     phonePrompt(view.waitingFor);
@@ -369,17 +412,19 @@ export function inspect(state, phone = false) {
     describeSteps(p, view.waitingFor);
     view.requestId = state.requestIds[i] ?? undefined;
     if (phone && view.requestId) view.placements = projectPlacements(p, view.waitingFor);
-    return view;
-  });
-  if (!phone) return copy({views,log:game.gameLog});
-  return copy({views, log: phoneLog(game, state.history)});
+    views[i] = view;
+  }
+  const {phase, generation, activePlayer} = game;
+  const summary = {phase, generation, active: activePlayer.name,
+    pending: pendingRequests(state, game.players.map(p => phase === Phase.END ? undefined : p.getWaitingFor()))};
+  return {...copy({views, log: phone ? phoneLog(game, state.history) : game.gameLog}), summary};
 }
 
 // Project one seat through the same visibility boundary as a phone. Never
 // provide the policy with a Game instance or any other player's prompt.
-export function computerViews(state, indices) {
-  const game = restore(state);
-  return indices.map(index => {
+export function computerViews(state, indices, careful) {
+  const game = take(state, careful);
+  const views = indices.map(index => {
     const view = privateModel(game.players[index]);
     const passing = view.waitingFor?.title;
     rankingPrompt(state, index, view);
@@ -387,6 +432,8 @@ export function computerViews(state, indices) {
     if (view.waitingFor?.type === 'rankPack') view.waitingFor.title = passing;
     return view;
   });
+  games.set(state, game);
+  return views;
 }
 
 function privateModel(player) {

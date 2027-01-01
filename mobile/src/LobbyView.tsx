@@ -106,7 +106,7 @@ export function Lobby({
             {collapsible ? (
               <Control
                 testID="lobby.finished" accessibilityLabel={heading} accessibilityRole="button" accessibilityState={{expanded: finished}}
-                style={s.controlRow} onPress={() => setFinished(!finished)}
+                style={[s.controlRow, {paddingHorizontal: 0}]} onPress={() => setFinished(!finished)}
               >
                 <Text style={[s.label, {flex: 1}]}>{heading}</Text>
                 <Ionicons name={finished ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
@@ -120,7 +120,7 @@ export function Lobby({
               const openGame = guardNextPress(() => open(g));
               const pending = pendingPlayers(g, home.name).map(n => n.slice(1));
               const phase = g.phase === 'end' ? undefined : g.phase?.replaceAll('_', ' ');
-              const info = [g.waiting && !skipped && !g.turn && 'Waiting for ' + playerName(g.waiting), g.generation && 'Generation ' + g.generation, phase].filter(Boolean).join(' · ');
+              const info = [g.waiting && !skipped && !g.turn && 'Waiting for ' + playerName(g.waiting), g.generation && 'Generation ' + g.generation, phase, g.fastMode && 'Fast mode'].filter(Boolean).join(' · ');
               const roster = g.names.filter(n => !generated || !n.joined || n.name === home.name)
                 .map(n => (n.computer ? playerName(n.name) : n.name) + (n.joined ? '' : ' (invited)')).join(', ');
               const details = (

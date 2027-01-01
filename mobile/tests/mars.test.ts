@@ -137,7 +137,7 @@ for (const width of [375, 440]) {
     assert.ok(board === id('map.board') && panel === id('tracks') && list === id('mars.scroll'));
     assert.equal(list.scrollTop, 64);
     assert.match(text(list), /Milestones.*Awards/);
-    assert.deepEqual([...listeners.keys()], ['reduceTransparencyChanged']);
+    assert.equal(listeners.size, 0);
   });
 }
 
@@ -169,9 +169,9 @@ test('terrain leaves bonuses visible, distinguishes filled oceans and keeps plac
   assert.equal(color('2'), c.ocean);
   assert.ok(id('map.2').querySelector('[data-art="oceans"]'));
   assert.ok(!id('map.1').querySelector('[data-art="oceans"]'));
-  assert.match(id('map.c01').getAttribute('aria-label')!, /Ganymede Colony.*Off Mars/);
+  assert.match(id('map.c01').getAttribute('aria-label')!, /Ganymede.*Off Mars/);
   await tap('map.c02');
-  assert.match(text(get('aside')), /Phobos Space Haven.*Source not recorded.*no adjacent spaces/);
+  assert.match(text(get('aside')), /Phobos.*Source not recorded.*no adjacent spaces/);
   await tap(get('[aria-label="Close tile"]'));
   await tap('map.3');
   assert.match(text(get('aside')), /Tharsis · A4.*City.*Luna.*Printed space bonusCardPlaced byCity · Standard project.*1 VP/);

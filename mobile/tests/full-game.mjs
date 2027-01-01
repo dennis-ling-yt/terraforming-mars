@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import {selection} from './selection.mjs';
 import {localStack} from './local-game.mjs';
 import {getPlayer, gameConfig, submit} from '../src/game.ts';
-import {buttonTitle, decide} from '../src/decisions.ts';
+import {decide} from '../src/decisions.ts';
+import {buttonTitle} from '../src/buttonTitle.ts';
 
 test('play two seats through final scoring with the mobile decision code', async (t) => {
   const stack = await localStack(process.argv[2]);

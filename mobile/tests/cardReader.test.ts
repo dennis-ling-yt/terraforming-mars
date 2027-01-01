@@ -207,7 +207,8 @@ test('a blocked project names each cause, separating usable credits and required
   await tap('tab.2');
   assert.match(spoken(id('details.' + name)), /0 of 1 Jovian tag.*26 more megacredits needed/);
   await tap('details.' + name);
-  assert.match(text(get('aside')), /Cost 32 M€.*available 6 M€.*still needed 26 M€/);
+  assert.match(text(get('aside')), /Play price32 M€.*Available 6 M€.*Still needed 26 M€/);
+  assert.equal(text(id('reader.summary')).split('32').length, 2);
   assert.ok(get('aside [data-art="tag-jovian"]'));
   assert.doesNotMatch(text(get('aside')), /short|Ready|Select card/);
 });
@@ -339,12 +340,20 @@ test('large rules keep a compact warning pinned and let an oversized summary scr
   assert.match(spoken(get('aside [data-role="header"]')), /Warning.*zero megacredits/);
 });
 
-test('a historical result is read as recorded and a board comparison never claims a payment', async t => {
+test('a historical result is read as recorded and a played card compares no price', async t => {
   const card: Card = {name: media, comparison: 5, facts: {owner: 'Luna',
     result: {when: 'played', unit: 'megacredits', amount: 3, count: 3, basis: 'events played'}}};
   const {text} = await draw(t, h(CardDetails, {card, played: true, onClose() {}}));
-  assert.match(text(), /Current comparison.*5 M€.*On play.*3 M€/);
-  assert.doesNotMatch(text(), /Playable|paid|Play price|You gain/);
+  assert.match(text(), /On play.*3 M€/);
+  assert.doesNotMatch(text(), /Playable|paid|Play price|Current comparison|5 M€|You gain/);
+});
+
+test('a played card says what it holds once', async t => {
+  const card: Card = {name: 'Pets', resources: 5, facts: {owner: 'You',
+    result: {when: 'points', unit: 'VP', amount: 2, count: 5, basis: 'resources here'}}};
+  const {text} = await draw(t, h(CardDetails, {card, played: true, onClose() {}}));
+  assert.match(text(), /Now · 2 VP◆ 5 animals/);
+  assert.doesNotMatch(text(), /resources here/);
 });
 
 test('only project evidence can change without changing the decision', () => {
@@ -404,9 +413,9 @@ test('the reader and label clear old production and payment advice during a dela
   await tap('details.Nuclear Power');
   const reader = get('aside');
   assert.match(spoken(get('aside [data-role="header"]')), /production minus four.*7 more megacredits/);
-  assert.match(text(reader), /−4.*still needed 7 M€/);
+  assert.match(text(reader), /−4.*Still needed 7 M€/);
   await render(play(view, {delayed: true}));
-  assert.doesNotMatch(text(reader) + spoken(id('details.Nuclear Power')), /Have -4|minus four|still needed|−4|Blocked/);
+  assert.doesNotMatch(text(reader) + spoken(id('details.Nuclear Power')), /Have -4|minus four|Still needed 7|−4|Blocked/);
 });
 
 test('a current project and the opening purchase are priced separately', async t => {
@@ -494,7 +503,7 @@ test('the reader separates missing tag counts from available and needed credits'
   await tap('tab.2');
   await tap('details.Beam From A Thorium Asteroid');
   assert.match(id('reader.needed').textContent!, /1 tag/);
-  assert.match(id('reader.funds').lastElementChild!.textContent!, /still needed 26 M€/);
+  assert.match(id('reader.funds').lastElementChild!.textContent!, /Still needed 26 M€/);
 });
 
 test('wrapped Still needed reasons share their leading edge', async t => {

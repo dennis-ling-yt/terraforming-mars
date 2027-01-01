@@ -18,7 +18,7 @@ let time = Date.now();
 function ocean(first?: string): Preview {
   const spaces = reserves.filter(s => s.id !== first).map(s => s.id);
   return {
-    prompt: {type: 'space', title: 'Place an ocean', buttonLabel: 'Place', spaces},
+    prompt: {type: 'space', title: 'Place an ocean', buttonLabel: 'Place ocean', spaces},
     spaces: first ? reserves.map(s => s.id === first ? {...s, tileType: 1} : s) : undefined,
     placements: [{path: [], spaces, tileType: 1, color: 'red', bonuses: true, rate: 2,
       targets: Object.fromEntries(spaces.map(id => [id, {bonus: [2, 2], oceans: first ? [first] : []}]))}],
@@ -374,7 +374,7 @@ for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
     await press('stage.confirm');
     await press('stage.confirm', 50);
     assert.equal(submit.mock.callCount(), 1);
-    assert.deepEqual(submit.mock.calls[0].arguments, [{type: 'staged', actions}, 'Confirm Great Aquifer']);
+    assert.deepEqual(submit.mock.calls[0].arguments, [{type: 'staged', actions}, 'Place 2 oceans']);
   });
 
   test('orbital selections, map drags and tab swipes preserve only the live choice at ' + width, async t => {
@@ -433,9 +433,9 @@ for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
     });
     const last = id('map.c02');
     assert.equal(native(last).style.width, Math.floor((width - 32) / 9));
-    assert.equal(last.getAttribute('aria-label'), 'Phobos Space Haven · Off Mars');
+    assert.equal(last.getAttribute('aria-label'), 'Phobos · Off Mars');
     await tap(last);
-    assert.equal(label(), 'Phobos Space Haven · Off Mars');
+    assert.equal(label(), 'Phobos · Off Mars');
     assert.equal(native(id('stage.actions')).style.maxHeight, '50%');
     assert.ok(native(id('stage.actions')).style.marginBottom > 0);
     assert.equal(id('stage.scroll').nextElementSibling, id('stage.actions'));
@@ -448,7 +448,7 @@ for (const [width, height, fontScale] of [[375, 667, 1.8], [440, 956, 1.35]]) {
     await drag(id('stage.scroll'), -110);
     assert.ok(state(id('tab.1')).selected && !result());
     await tap('tab.0');
-    assert.equal(label(), 'Phobos Space Haven · Off Mars');
+    assert.equal(label(), 'Phobos · Off Mars');
     assert.equal(read.mock.callCount(), 1);
     assert.equal(submit.mock.callCount(), 0);
   });
@@ -464,7 +464,8 @@ for (const mode of ['with', 'without']) {
     assert.match(label(), /E6.*2 plants/);
     if (mode === 'without') {
       await render(page({view: {...view, placements: undefined}}));
-      assert.ok(!label() && state(id('map.34')).selected);
+      assert.equal(label(), 'E6 · Ocean reserve. 2 plants');
+      assert.ok(state(id('map.34')).selected);
     }
     assert.equal(submit.mock.callCount(), 0);
     await press('turn.submit');
@@ -476,7 +477,7 @@ for (const mode of ['with', 'without']) {
 }
 
 test('nested solar choice gives Capital credit without income and clears on Back and Cancel', async t => {
-  const pick: Prompt = {type: 'space', title: 'Place an ocean', spaces: ['34'], buttonLabel: 'Place'};
+  const pick: Prompt = {type: 'space', title: 'Place an ocean', spaces: ['34'], buttonLabel: 'Place ocean'};
   const offer: PlacementOffer = {path: [1], spaces: ['34'], color: 'red', tileType: 1, bonuses: false,
     targets: {'34': {own: {Capital: ['26']}}}};
   const name = 'World Government Advisor';
@@ -495,7 +496,7 @@ test('nested solar choice gives Capital credit without income and clears on Back
   assert.doesNotMatch(text(id('stage.actions')), /Now|plants|M€|TR/);
   assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to options');
   await tap('stage.back');
-  assert.ok(!label() && !id('map.board') && state(id('stage.next')).disabled);
+  assert.ok(!label() && !id('stage.screen').querySelector('[data-id="map.board"]') && state(id('stage.next')).disabled);
   await tap('option.1');
   await layout();
   await tap('map.34');
@@ -537,9 +538,14 @@ test('notices coexist with the result while covers, refresh and sign-out suppres
   const selected = label();
   assert.match(selected, /E6.*2 plants/);
   await render(page({notice: 'Review your choice'}));
+  t.mock.timers.enable({apis: ['setTimeout']});
   assert.match(text(id('stage.actions')), /Review your choice.*E6.*Continue/);
   for (const props of [{covered: true}, {refreshing: true}, {busy: true}, {delayed: true}]) {
     await render(page(props));
+    if ('refreshing' in props) {
+      assert.equal(label(), selected);
+      await act(() => t.mock.timers.tick(400));
+    }
     assert.equal(label(), '');
     assert.doesNotMatch(text(id('stage.actions')), /E6|Now/);
   }
@@ -609,8 +615,8 @@ for (const boundary of ['draw', 'handoff'] as const) {
     await start();
     await layout();
     await tap('map.33');
-    assert.equal(label(), '');
-    assert.equal(text(id('stage.actions')), 'E5 · Ocean reserve · 2 plantsContinue');
+    assert.equal(label(), 'E5 · Ocean reserve. 2 plants');
+    assert.equal(text(id('stage.actions')), 'E5 · Ocean reserve2 plantsContinue');
     await press('stage.next');
     assert.doesNotMatch(text(id('stage.actions')), /E5|Now|At scoring/);
     assert.match(text(id('stage.scroll')), boundary === 'draw' ? /reveals a card/ : /once play continues/);
@@ -646,8 +652,13 @@ test('pulling and refreshing keep the result height, reading position and announ
     event('onScrollEndDrag', -10);
     event('onScroll', 0);
   });
+  t.mock.timers.enable({apis: ['setTimeout']});
   for (const props of [{refreshing: true}, {busy: true}, {delayed: true}, {covered: true}]) {
     await render(page(props));
+    if ('refreshing' in props) {
+      assert.equal(label(), selected);
+      await act(() => t.mock.timers.tick(400));
+    }
     assert.equal(label(), '');
     assert.equal(native(id('turn.submit').previousElementSibling!).style.height, 80);
     await render(page());
@@ -711,7 +722,7 @@ test('a failed refresh reveals a covered row only if the player was looking at i
 
 const b6: Space = {id: '13', a9: 'B6', spaceType: 'ocean', bonus: [3, 3]};
 const advisor = 'World Government Advisor';
-const solarPick: Prompt = {type: 'space', title: 'Place an ocean', buttonLabel: 'Place', spaces: ['13']};
+const solarPick: Prompt = {type: 'space', title: 'Place an ocean', buttonLabel: 'Place ocean', spaces: ['13']};
 const solarOffer: PlacementOffer = {path: [], spaces: ['13'], color: 'red', tileType: 1, bonuses: false, targets: {'13': {}}};
 
 for (const kind of ['solar', 'missing', 'draw']) {
@@ -734,8 +745,9 @@ for (const kind of ['solar', 'missing', 'draw']) {
     assert.ok(!id('stage.confirm'));
     await act(async () => pending.resolve(kind === 'draw' ? {boundary: 'draw'} : {}));
     const confirmation = text(id('stage.scroll'));
-    assert.ok(checking.includes(expected) && confirmation.includes(expected), checking + '\n' + confirmation);
-    assert.equal(text(id('stage.confirm')), kind === 'draw' ? 'Confirm and draw' : 'Confirm ' + name);
+    const chosen = kind === 'solar' ? 'B6 · Ocean reserve · No placement income' : expected;
+    assert.ok(checking.includes(chosen) && confirmation.includes(chosen), checking + '\n' + confirmation);
+    assert.equal(text(id('stage.confirm')), kind === 'draw' ? 'Confirm and draw' : 'Place ocean');
     assert.equal(text(id('stage.scroll')).includes('reveals a card'), kind === 'draw');
     assert.deepEqual(read.mock.calls[1].arguments[0], [{type: 'card', cards: [name]}, space('13')]);
     assert.equal(submit.mock.callCount(), 0);
@@ -758,28 +770,31 @@ test('nested solar B6 stays printed through refresh and Back', async t => {
   await tap('option.1');
   await layout();
   await tap('map.13');
+  t.mock.timers.enable({apis: ['setTimeout']});
   for (const refreshing of [false, true, false]) {
     await render(page({refreshing}));
+    await act(() => t.mock.timers.tick(400));
     assert.equal(id('map.13').getAttribute('aria-label'), 'B6 · Ocean reserve · 2 cards printed');
     assert.ok(state(id('map.13')).selected);
     assert.equal(label().includes('No placement income'), !refreshing);
   }
+  t.mock.timers.reset();
   assert.equal(speak.mock.callCount(), 1);
   await press('stage.next');
   const checking = text(id('stage.scroll'));
   assert.ok(!id('stage.confirm'));
   await act(async () => pending.resolve({}));
   const confirmation = text(id('stage.scroll'));
-  const expected = 'B6 · Ocean reserve · 2 cards printed';
+  const expected = 'B6 · Ocean reserve · No placement income';
   assert.ok(checking.includes(expected) && confirmation.includes(expected), checking + '\n' + confirmation);
   assert.deepEqual(read.mock.calls[1].arguments[0], [
     {type: 'card', cards: [advisor]}, {type: 'or', index: 1, response: space('13')},
   ]);
-  assert.equal(text(id('stage.confirm')), 'Confirm ' + advisor);
+  assert.equal(text(id('stage.confirm')), 'Place ocean');
   await tap('stage.back');
   await layout();
   assert.ok(state(id('map.13')).selected);
-  assert.equal(id('map.13').getAttribute('aria-label'), expected);
+  assert.equal(id('map.13').getAttribute('aria-label'), 'B6 · Ocean reserve · 2 cards printed');
   assert.equal(read.mock.callCount(), 2);
   assert.equal(submit.mock.callCount(), 0);
 });
@@ -799,7 +814,119 @@ for (const type of ['and', 'or'] as const) {
     await tap('map.13');
     await press('stage.next');
     assert.ok(id('stage.confirm'));
-    assert.match(text(id('stage.scroll')), type === 'and' ? /No move submittedPlace · Raise/ : /No move submittedPlace/);
+    assert.match(text(id('stage.scroll')), type === 'and' ? /Great AquiferPlace ocean · Raise/ : /Great AquiferPlace ocean/);
     assert.doesNotMatch(text(id('stage.scroll')), /B6/);
+  });
+}
+
+const recapped = {turnWindow: {scope: 'turn', entries: [
+  {kind: 'card', actor: 'blue', generation: 1, ordinal: 1, text: 'Lea played Mine', timestamp: 1000},
+]}} as unknown as Partial<PlayerView>;
+const spot = (title: string): Prompt => ({type: 'space', title, spaces: ['33', '34'], buttonLabel: 'Place'});
+const other: Prompt = {type: 'option', title: 'Raise temperature', buttonLabel: 'Raise'};
+
+for (const [name, heading, title] of [
+  ['converting plants', 'Take your first action', 'Convert 8 plants into greenery'],
+  ['final greenery', 'Place any final greenery from plants', 'Select space for greenery tile'],
+  ['World Government', 'Select action for World Government Terraforming', 'Add an ocean'],
+]) {
+  for (const height of [667, 956]) test('only the placement title and Cancel sit above the map for ' + name + ' at ' + height, async t => {
+    Object.assign(screen, {width: height === 667 ? 375 : 440, height});
+    const focus = t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent');
+    const {id, tap, text, layout, render, page, drafts, view} = await game(t, [], {...recapped, waitingFor:
+      {type: 'or', title: heading, buttonLabel: 'Confirm', options: [spot(title), other]}});
+    const recap = () => native(id('recap.panel')).style.display;
+    const above = text(id('turn.scroll'));
+    const shown = above.slice(0, above.indexOf('Recap'));
+    assert.equal(recap(), 'flex');
+    await tap('option.0');
+    await layout();
+    assert.equal(recap(), 'none');
+    assert.match(text(id('choice.change')), /Cancel$/);
+    assert.equal(native(id('choice.change')).style.paddingHorizontal, 0);
+    assert.equal(native(id('choice.change').firstElementChild!).style.fontSize, 20 * screen.width / 440);
+    assert.equal(text(id('turn.actions')), 'Choose space');
+    assert.ok(id('choice.change').getAttribute('aria-label')!.startsWith(shown + '. '));
+    assert.ok(!text(id('turn.scroll')).includes(shown));
+
+    // Returning from My games starts VoiceOver at the placement title.
+    await render(null);
+    await render(page({initial: drafts.restore('one', view)}));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(focus.mock.calls.at(-1)?.arguments[0], id('choice.change'));
+    await tap('choice.change');
+    assert.equal(recap(), 'flex');
+    assert.equal(text(id('turn.scroll')), above);
+  });
+}
+
+test('a placement that is already due shows its own title above the map', async t => {
+  const {id, text, layout} = await game(t, [], {...recapped, waitingFor: {...spot('Select space for city tile'), sourceCard: 'Tharsis Republic'}});
+  await layout();
+  assert.equal(native(id('recap.panel')).style.display, 'none');
+  assert.match(text(id('turn.scroll')), /^[^·]*city/i);
+  assert.doesNotMatch(text(id('turn.scroll')), /Tharsis Republic/);
+});
+
+test('a staged placement keeps its card and price for the confirmation', async t => {
+  const {start, id, get, text, layout, tap, press} = await game(t, [ocean(), {}]);
+  await start();
+  await layout();
+  assert.equal(text(get('[data-id="stage.screen"] [data-role="header"]')), 'Place an ocean');
+  assert.doesNotMatch(text(id('stage.scroll')), /Great Aquifer/);
+  assert.equal(text(id('stage.actions')), 'Choose space');
+  assert.ok(state(id('stage.next')).disabled);
+  await tap('map.33');
+  await press('stage.next');
+  assert.match(text(id('stage.scroll')), /Great Aquifer.*E5 · Ocean reserve · 2 plants/);
+});
+
+const standard = {type: 'projectCard', title: 'Standard projects', buttonLabel: 'Confirm', paymentOptions: {}};
+const pickCard = {type: 'card', title: 'Play', buttonLabel: 'Play', min: 1, max: 1};
+for (const run of [
+  {name: 'City', from: standard, tile: 'city', title: 'Place city', button: 'Place city'},
+  {name: 'Subterranean Reservoir', from: pickCard, tile: 'ocean', title: 'Place ocean', button: 'Place ocean'},
+  {name: 'Aquifer Pumping', from: {...pickCard, selectBlueCardAction: true}, tile: 'ocean', title: 'Place ocean', button: 'Place ocean'},
+  {name: 'Early Settlement', from: pickCard, tile: 'city', title: 'Early Settlement', button: 'Place city'},
+  {name: 'Land Claim', from: pickCard, tile: 'claim', title: 'Land Claim', button: 'Claim a space', space: 'No placement income'},
+  {name: 'Asteroid', from: standard, tile: 'ocean from temperature increase', title: 'Asteroid', button: 'Confirm Asteroid'},
+  {name: 'Commercial District', from: pickCard, tile: 'Commercial District', title: 'Commercial District', button: 'Place Commercial District'},
+]) {
+  test('the confirmation names the placement of ' + run.name, async t => {
+    const title = 'Select space for ' + run.tile + (/claim|increase/.test(run.tile) ? '' : ' tile');
+    const prompt = {type: 'space', title, buttonLabel: 'Save', spaces: ['33', '34']};
+    const cards = [{name: run.name, stage: true, calculatedCost: 0}];
+    const {start, get, id, text, layout, tap, press, submit} = await game(t, [{prompt}, {}], {waitingFor: {...run.from, cards}});
+    await start(run.name);
+    await layout();
+    await tap('map.33');
+    await press('stage.next');
+    assert.equal(text(get('[data-id="stage.screen"] [data-role="header"]')), run.title);
+    assert.equal(text(id('stage.confirm')), run.button);
+    assert.ok(text(id('stage.scroll')).includes('E5 · Ocean reserve · ' + (run.space ?? '2 plants')));
+    await press('stage.confirm');
+    assert.equal(submit.mock.calls[0].arguments[1], run.button);
+  });
+}
+
+const extra = 'ocean from temperature increase';
+for (const run of [
+  {name: 'Greenery', from: standard, tiles: ['greenery tile', extra], title: 'Place greenery', button: 'Place greenery'},
+  {name: 'Comet', from: pickCard, tiles: ['ocean tile', extra], title: 'Comet', button: 'Place 2 oceans'},
+  {name: 'Project Eden', from: pickCard, tiles: ['city tile', 'ocean tile'], title: 'Project Eden', button: 'Confirm Project Eden'},
+]) {
+  test('the confirmation names every tile of ' + run.name, async t => {
+    const steps = run.tiles.map((tile, i) => ({prompt: {type: 'space', title: 'Select space for ' + tile,
+      buttonLabel: /ocean/.test(tile) ? 'Place ocean' : 'Save', spaces: [['33', '34'][i]]}}));
+    const cards = [{name: run.name, stage: true, calculatedCost: 0}];
+    const {start, get, id, text, layout, tap, press} = await game(t, [...steps, {}], {waitingFor: {...run.from, cards}});
+    await start(run.name);
+    for (const spot of ['33', '34']) {
+      await layout();
+      await tap('map.' + spot);
+      await press('stage.next');
+    }
+    assert.equal(text(get('[data-id="stage.screen"] [data-role="header"]')), run.title);
+    assert.equal(text(id('stage.confirm')), run.button);
   });
 }

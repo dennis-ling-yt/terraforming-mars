@@ -19,11 +19,11 @@ for (const width of [375, 440]) {
       const boards: Array<string> = [];
       const select = (player?: PublicPlayer) => boards.push(player?.color ?? 'all');
       const {id, render, tap, main, get} = await draw(t, h(Waiting, {
-        view, onPlayers: select, onCards: assert.fail, onActivity: assert.fail, onMars: assert.fail, onRematch: assert.fail,
+        view, onPlayers: select, onRematch: assert.fail,
       }));
       function check(place: string) {
         const row = id('player.red');
-        assert.equal(row.getAttribute('aria-label'), place + 'Moonlit Expedition, Seat 1, 34 TR, 48 VP');
+        assert.equal(row.getAttribute('aria-label'), place + 'Moonlit Expedition, 34 TR, 48 VP');
         assert.equal(main.querySelectorAll('[data-id="player.red"]').length, 1);
         assert.equal(row.querySelector('button'), null);
         const [title, tr, vp] = row.querySelectorAll('span');
@@ -41,7 +41,7 @@ for (const width of [375, 440]) {
       await render(h(AllPlayers, {view, select}));
       await tap('comparison.sort.tr');
       assert.equal(get('[data-id^="comparison.row."]'), id('comparison.row.red'));
-      assert.match(id('comparison.row.red').getAttribute('aria-label')!, /Moonlit Expedition, Seat 1, Terraform rating 34/);
+      assert.match(id('comparison.row.red').getAttribute('aria-label')!, /Moonlit Expedition, Position 4 of 4, Terraform rating 34/);
       await render(h(AllPlayers, {view: {...view, color: ''}, select}));
       assert.equal(Reflect.get(native(id('comparison.row.red')), 'accessibilityState').disabled, true);
       await tap('comparison.row.red');

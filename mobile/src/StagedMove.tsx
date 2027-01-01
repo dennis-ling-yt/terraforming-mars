@@ -4,26 +4,30 @@ import {ActivityIndicator, Platform, ScrollView, StyleSheet} from 'react-native'
 import {directorPreview} from './director';
 import {ProductionIcon} from './CardFace';
 import {CardRows, choiceCard} from './CardList';
-import {ChosenCard, ProjectAdvice, useChosenCard} from './CardRow';
-import {buttonTitle, child, decide, isDirectorOffer, offeredCards, playerTargets, selectedProject, type Draft} from './decisions';
+import {ChosenCard, useProjectAdvice, useChosenCard} from './CardRow';
+import {child, decide, isDirectorOffer, offeredCards, playerTargets, selectedProject, type Draft} from './decisions';
 import {c, layout, resources, type} from './design';
 import {scoreName} from './goalRules';
-import {messageText, playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
+import {cardName, messageText, playerByColor, type Action, type PlayerView, type Prompt, type Units} from './game';
+import type {ListHeight} from './Mosaic';
 import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
 import PlayForm, {activeChoice, amountOnly, questionTitle, paymentRows, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
-import {Covered, type StepBack, useStepBack} from './navigation';
+import {Covered, useCovered} from './cover';
+import {Check, type StepBack, useStepBack} from './navigation';
 import {usePressVisit, useTurnPress} from './gameSwipes';
-import {describe, PlacementResult} from './PlayMap';
+import {describe, noIncome, place, PlacementResult} from './PlayMap';
+import {buttonTitle} from './buttonTitle';
+import {promptLabel, promptTitle} from './promptWords';
 import {guardNextPress} from './turnDraft';
 import {isStandardPicker} from './turnGuide';
-import {Button, Revision} from './UI';
+import {Button, type Off, Revision} from './UI';
 
 type Props = {
   plan: Plan;
   draft: Draft;
   view: PlayerView;
-  busy: boolean;
-  paused: boolean;
+  busy: Off;
+  paused: Off;
   sheet?: boolean;
   clearance: number;
   notice?: React.ReactNode;
@@ -64,7 +68,7 @@ function paymentSummary(action: Action): string[] {
     .map(([key, value]) => value + ' ' + (key === 'megacredits' ? 'M€' : key));
 }
 
-function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft, projects: React.ContextType<typeof ProjectAdvice>): React.ReactNode {
+function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft, projects: ReturnType<typeof useProjectAdvice>): React.ReactNode {
   if (!prompt) return;
   if (prompt.type === 'or' && draft.index !== undefined) {
     return reviewCards(view, prompt.options?.[draft.index], child(draft, draft.index), projects);
@@ -83,7 +87,7 @@ function reviewCards(view: PlayerView, prompt: Prompt | undefined, draft: Draft,
 function targetSummary(view: PlayerView, prompt: Prompt | undefined, draft: Draft): string | undefined {
   if (prompt?.type === 'or' && draft.index !== undefined) {
     const option = prompt.options?.[draft.index];
-    return option?.type === 'option' ? messageText(option.title, view) : targetSummary(view, option, child(draft, draft.index));
+    return option?.type === 'option' ? promptTitle(option, view) : targetSummary(view, option, child(draft, draft.index));
   }
   if (prompt?.type !== 'player') return;
   const loss = prompt.productionLoss;
@@ -102,15 +106,42 @@ function cardSummary(view: PlayerView, prompt: Prompt, draft: Draft): string | u
     if (cards.some(Boolean)) return prompt.options.map((part, i) => cards[i] ?? buttonTitle(part, child(draft, i), view)).join(' · ');
   }
   if (prompt.type !== 'card' || !draft.cards?.length) return;
-  const title = messageText(prompt.title, view);
+  const title = promptTitle(prompt, view);
   const names = draft.cards.join(', ');
-  return prompt.buttonLabel === 'Discard' || /^Select (?:a |\d+ )?cards? to discard$/i.test(title)
+  return prompt.buttonLabel === 'Discard' || /^Select (?:a |\d+ )?cards? to discard$/i.test(messageText(prompt.title, view))
     ? 'Discard ' + names : title ? title + ' · ' + names : names;
+}
+
+/** Finds the prompt and the answer that a draft has reached. */
+function reached(view: PlayerView, prompt: Prompt, draft: Draft) {
+  return activeChoice({view, prompt, draft, onChange() {}});
+}
+
+// Greenery always raises oxygen, so that part belongs to the tile.
+const tileOnly = new Set(['Ice Cap Melting', 'Permafrost Extraction', 'Subterranean Reservoir', 'Plantation']);
+
+/** Names a move by the tiles it places. The title stays the card's name when the card does more. */
+function placedMove(view: PlayerView, plan: Plan, draft: Draft) {
+  const placed = plan.steps.flatMap(({prompt, draft}) => {
+    const target = prompt && reached(view, prompt, draft).prompt;
+    return target?.type === 'space' ? [target] : [];
+  });
+
+  // The ocean at 0°C comes on top of a move, so it never names one by itself.
+  const own = placed.filter(prompt => prompt.title !== 'Select space for ocean from temperature increase');
+  if (!own.length || !view.waitingFor) return;
+  const {prompt} = reached(view, view.waitingFor, draft);
+  const only = own.length === 1 && (isStandardPicker(prompt) || prompt.selectBlueCardAction || tileOnly.has(plan.name));
+  const oceans = placed.length > 1 && placed.every(prompt => promptLabel(prompt, view) === 'Place ocean');
+  return {
+    title: only ? questionTitle(own[0], view) : undefined,
+    label: oceans ? `Place ${placed.length} oceans` : own.length === 1 ? promptLabel(own[0], view) : undefined,
+  };
 }
 
 function backLabel(view: PlayerView, prompt: Prompt | undefined, draft: Draft) {
   if (!prompt) return 'Back';
-  switch (activeChoice({view, prompt, draft, onChange() {}}).prompt.type) {
+  switch (reached(view, prompt, draft).prompt.type) {
     case 'projectCard':
     case 'payment': return 'Back to payment';
     case 'card': return 'Back to cards';
@@ -128,8 +159,9 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const [error, setError] = useState<PreviewRecovery>();
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const anchor = React.useMemo(() => ({offset: 0, projects: 0}), [plan.actions.length]);
-  const covered = React.useContext(Covered);
-  const projects = React.useContext(ProjectAdvice);
+  const covered = useCovered();
+  const check = React.useContext(Check);
+  const projects = useProjectAdvice();
   const [retry, setRetry] = useState(0);
   const last = plan.steps[plan.steps.length - 1];
   const pending = needsPreview(plan);
@@ -138,32 +170,38 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const complete = !!last && !pending && !prompt;
   const project = prompt?.type === 'projectCard' ? selectedProject(prompt, last.draft) : undefined;
   const paying = !!project;
-  const [minHeight, setSearchHeight] = useState(0);
+  const [minHeight, setSearchHeight] = useState<ListHeight>(0);
   const scroll = {ref: scroller, anchor, clearance: 0, setSearchHeight};
-  const title = plan.name.replace(/:SP$/, '');
+  const name = cardName(plan.name);
+  const placed = prompt ? undefined : placedMove(view, plan, draft);
+  const title = placed?.title ?? name;
   const selectedOption = prompt?.type === 'or' && last.draft.index !== undefined ? prompt.options?.[last.draft.index] : undefined;
   const nested = selectedOption && selectedOption.type !== 'option';
 
   // The card reader can select a card for this step while it covers the Back and Cancel controls.
-  const selection = usePressVisit(plan, covered || busy);
-  const visit = usePressVisit(plan, covered || !!sheet || busy);
+  // A choice stays on this phone, so it can also change while a check runs.
+  const selection = usePressVisit(plan, !!busy && !paused);
+  const visit = usePressVisit(plan, sheet || busy);
   const reset = () => update(revisePlan(plan, {}));
   const form = prompt && {
     view: projected, prompt, draft: last.draft, onChange: (draft: Draft) => {
       if (selection.live) update(revisePlan(plan, draft));
     },
     returnTo: prompt.type === 'or' ? {
-      label: nested ? 'Back to options' : title === 'Robinson Industries' ? 'Change production' : 'Change choice',
+      label: nested ? 'Back to options' : name === 'Robinson Industries' ? 'Change production' : 'Change choice',
       back: reset,
     } : undefined,
   };
   const payments = form ? paymentRows(form) : [];
   const choice = form && !project ? activeChoice(form) : undefined;
+
+  // The confirmation page repeats the card, the payment and the earlier choices left out above the map.
+  const placing = choice?.prompt.type === 'space';
   const target = choice?.prompt.type === 'card' && choice.prompt.max === 1 ? choice.draft.cards?.[0] : undefined;
   const {chosen: chosenCard, setViewport, room} = useChosenCard(scroll, !covered && !paying, target);
   const decision = prompt ? decide(projected, prompt, last.draft) : undefined;
   const boundary = last?.boundary;
-  const placement = usePlacement(projected, prompt, last?.draft ?? {}, !covered && !sheet && !paused && !busy && !boundary);
+  const placement = usePlacement(projected, prompt, last?.draft ?? {}, !covered && !sheet && paused !== true && busy !== true && !boundary);
   const payment = paymentSummary(plan.actions[0]);
   const selfOnly = prompt?.type === 'player' && prompt.players?.length === 1 && prompt.players[0] === view.color &&
     !!playerByColor(view.players, view.color);
@@ -172,7 +210,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const offer = view.waitingFor && isDirectorOffer(view.waitingFor) && plan.actions[0].type === 'card'
     ? directorPreview(view.waitingFor, view) : undefined;
   const paidFee = offer && plan.steps[0]?.prompt?.type === 'payment';
-  const confirm = offer?.discarded ? 'Spend 1 Director and discard' : boundary === 'draw' ? 'Confirm and draw' : boundary ? 'Confirm and continue' : 'Confirm ' + title;
+  const confirm = offer?.discarded ? 'Spend 1 Director and discard' : boundary === 'draw' ? 'Confirm and draw' : boundary ? 'Confirm and continue' : placed?.label ?? 'Confirm ' + name;
   // The parent is keyed by decision. A tab switch can re-render the parent
   // with new callbacks while an identical read is outstanding.
   const read = React.useRef(preview);
@@ -217,7 +255,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const refreshTarget = useTurnPress(() => {
     update(undefined);
     void refresh();
-  }, plan, !noTarget || covered || !!sheet || busy);
+  }, plan, !noTarget || sheet || busy);
   const overflow = usePaymentOverflow(plan.actions.length, layout.gutter, 0, pending ? 'pending' : project?.name ?? choice?.stepBack?.path,
     project ? prompt : choice?.project ? choice.prompt : picker, picker ? (decision?.issue ? 0 : spaceBesideCard) : undefined);
   React.useLayoutEffect(() => {
@@ -231,13 +269,16 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   }, [anchor, paying]);
   const step = choice?.stepBack ?? stageBack;
   useStepBack(covered ? undefined : {...step, path: 'stage/' + plan.actions.length + '/' + plan.steps.length + (step.path ?? '')});
-  const effect = placement.selection?.preview;
-  const printedOnly = !!effect && !effect.income;
-  const space = choice?.prompt.type === 'space' && (prompt?.type === 'space' || printedOnly) && placement.selection?.space;
-  const question = (nested && messageText(selectedOption.title, projected) || messageText(prompt?.title, projected)).replace('step(s)', loss?.amount === 1 ? 'step' : 'steps');
+  const unpaid = placement.selection?.unpaid;
+  const space = placing && (prompt?.type === 'space' || unpaid) && placement.selection?.space;
+
+  // The fee for drawing a Prelude names no card of its own.
+  const question = nested && promptTitle(selectedOption, projected) || prompt &&
+    (offer && plan.steps.length === 1 && amountOnly(prompt, projected) ? 'Board of Directors' : questionTitle(prompt, projected));
+  const heading = placing && question || title;
   const chosen = prompt && (targetSummary(view, prompt, last.draft) ?? (prompt.type === 'payment' && decision?.response
     ? 'Pay ' + paymentSummary(decision.response).join(' + ')
-    : space ? describe(space, projected, printedOnly)
+    : space ? unpaid ? place(space, projected) + ' · ' + noIncome : describe(space, projected)
     : cardSummary(projected, prompt, last.draft) ??
       (prompt.type === 'card' ? 'None' : buttonTitle(prompt, last.draft, projected))));
   const changed = !!last?.player && (Object.keys(production) as (keyof Units)[]).some(key =>
@@ -254,19 +295,18 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
         if (overflow.scroll(y)) anchor.offset = y;
       }} scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
-      contentContainerStyle={[s.body, {minHeight: paying ? 0 : minHeight}, (paying || choice?.prompt.type === 'space') && {gap: layout.gap}]}>
+      contentContainerStyle={[s.body, {minHeight: paying ? 0 : minHeight}, (paying || placing) && {gap: layout.gap}]}>
       <View style={s.line}>
-        <Revision visit={visit} testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} />
-        <Revision visit={visit} testID="stage.cancel" label="Cancel move" disabled={busy} onPress={() => {
+        <Revision visit={visit} testID="stage.back" onPress={stageBack.back} disabled={busy} label={stageBack.label} style={s.edge} />
+        <Revision visit={visit} testID="stage.cancel" label="Cancel move" style={[s.edge, {marginLeft: 'auto'}]} disabled={busy} onPress={() => {
           abandon.current?.();
           cancel();
         }} />
       </View>
-      <Text accessibilityRole="header" style={type.heading}>{title}</Text>
-      <Text style={type.small}>Preview · No move submitted</Text>
-      {!!payment.length && <Text style={type.strong}>Pay {payment.join(' + ')}</Text>}
-      {previous.map((step, i) => {
-        const target = step.prompt && activeChoice({view, prompt: step.prompt, draft: step.draft, onChange() {}});
+      <Text accessibilityRole="header" style={type.heading}>{heading}</Text>
+      {!placing && !!payment.length && <Text style={type.strong}>Pay {payment.join(' + ')}</Text>}
+      {!placing && previous.map((step, i) => {
+        const target = step.prompt && reached(view, step.prompt, step.draft);
         const loss = target?.prompt.productionLoss;
         if (loss && target?.prompt.type === 'player' && target.draft.value) {
           const name = scoreName(view, target.draft.value);
@@ -300,20 +340,20 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
           signin: 'Your session expired. Sign in again to continue.',
           revise: 'This choice is no longer available. Go back to change it.',
         }[error]}</Text>
-        {error === 'retry' && <Button testID="stage.retry" label="Try again" soft disabled={busy} onPress={guardNextPress(() => setRetry(n => n + 1))} />}
+        {error === 'retry' && <Button testID="stage.retry" label="Try again" soft disabled={busy || check} onPress={guardNextPress(() => setRetry(n => n + 1))} />}
         {(error === 'refresh' || error === 'signin') &&
           <Button testID="stage.refresh" label="Refresh game" soft disabled={busy} onPress={guardNextPress(refresh)} />}
       </View> : <ActivityIndicator color={c.mint} accessibilityLabel="Checking choices" />)}
       {form && <>
-        <Text style={type.strong}>{prompt && amountOnly(prompt, projected) ? questionTitle(prompt, projected) : question}</Text>
+        {question !== heading && <Text style={type.strong}>{question}</Text>}
         {noTarget && <Revision testID="stage.refresh" label="Refresh" disabled={busy} {...refreshTarget} />}
         {selfOnly && <Text accessibilityRole="alert" style={s.warning}>
           {loss && current !== undefined ? 'Only you can lose ' + resources[loss.resource].label.toLowerCase() +
             ' production · ' + current + ' → ' + (current - loss.amount) : 'You are the only eligible player.'}
         </Text>}
-        <Covered value={covered || !!project}>
+        <Covered value={!!project}>
           <ChosenCard value={chosenCard}>
-            <View style={project && {display: 'none'}}>
+            <View collapsable={false} style={project && {display: 'none'}}>
               <PlayForm {...form} disabled={busy} choicePinned={nested} onCardSpace={measureCard ? setSpaceBesideCard : undefined}
                 placement={{...placement, room}} pinned={form.prompt.type === 'projectCard'} scroll={scroll} />
             </View>
@@ -329,7 +369,8 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
     </ScrollView>
     {(paying || choice?.prompt.type === 'projectCard' || choice?.prompt.type === 'payment') && overflow.cue('stage.more')}
     <MoveActions payments={payments} staged action={plan} sheet={sheet} busy={busy} paused={paused} clearance={clearance} decision={decision}
-      label={pending ? undefined : complete ? confirm : 'Continue'} onPress={() => {
+      label={pending ? undefined : complete ? confirm :
+        choice?.prompt.type === 'player' && !decision?.response ? 'Choose player' : 'Continue'} onPress={() => {
         if (complete) submit({type: 'staged', actions: plan.actions}, confirm);
         else if (decision?.response) update(queueStep(plan, decision.response, chosen));
       }}>
@@ -343,6 +384,7 @@ const s = StyleSheet.create({
   full: {flex: 1},
   body: {paddingHorizontal: layout.gutter, paddingBottom: layout.gutter, gap: 12},
   line: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5},
+  edge: {paddingHorizontal: 0},
   stack: {gap: 10},
   panel: {padding: layout.gutter, backgroundColor: c.panel, gap: 9, borderRadius: layout.radius},
   warning: {...type.body, color: c.warning},

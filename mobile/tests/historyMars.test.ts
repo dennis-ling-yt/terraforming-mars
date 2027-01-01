@@ -78,7 +78,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const {get, id, tap, text} = await draw(t, play(view));
     await tap('tab.3');
     const list = id('history.entries');
-    assert.match(text(list), /Sol.*Gained 2 plants.*Sol.*Played Research Outpost.*E8.*Sol.*Gained 4 M€.*Sol.*Played Earth Catapult/s);
+    assert.match(text(list), /Sol.*Played Research Outpost.*\+2.*E8.*Sol.*Played Earth Catapult.*\+4/s);
+    assert.ok(list.querySelector('[aria-label="+2 plants"]') && list.querySelector('[aria-label="+4 megacredits"]'));
     list.scrollTop = 100;
     const action = get('[aria-label="Show city on Mars"]').closest<HTMLElement>('[data-id="history.entry"]')!;
     assert.match(text(action), /Sol.*Played Research Outpost.*E8/);
@@ -254,7 +255,7 @@ test('a duplicate event invalidates the highlight, tile and source together and 
   await tap(get('[aria-label="Close tile"]'));
   await tap('tab.3');
   assert.ok(!get('[aria-label="Show city on Mars"]'));
-  assert.match(text(id('history.entries')), /Placed city tile at 36/);
+  assert.match(text(id('history.entries')), /Placed city tile at E8/);
 });
 
 test('a missing source cannot open a reader, even when a matching project is in hand', async t => {
@@ -288,7 +289,7 @@ test('History keeps the highlighted tip clear of the tab bar when only the butto
   Object.assign(cell, {measureLayout: (_: Element, read: (...bounds: number[]) => void) => read(190, 222, 38, 33)});
   await act(() => measure(scroll, 375, 350));
   const half = native(cell.firstElementChild!.firstElementChild!).style.height / 2;
-  assert.ok(offsets.at(-1)! + 350 - 94 >= 222 + 33 / 2 + half);
+  assert.ok(offsets.at(-1)! + 350 - 84 >= 222 + 33 / 2 + half);
 });
 
 test('the zoomed board opens the linked tile and returns from its Standard project', async t => {
@@ -326,7 +327,7 @@ test('the zoomed board opens the linked tile and returns from its Standard proje
   assert.equal(label(tool('Fit')), 'Fit');
   assert.ok(!tool('List') && !tool('Back to map') && !get('[aria-label="List"]'));
   assert.ok(state(id('map.36')).selected);
-  assert.ok(offsets.at(-1)! <= 500 && offsets.at(-1)! + 350 - 94 >= 549);
+  assert.ok(offsets.at(-1)! <= 500 && offsets.at(-1)! + 350 - 84 >= 549);
   assert.ok(horizontal.at(-1)! <= 392 && horizontal.at(-1)! + 343 >= 448);
   await tap('map.36');
   await tap(get('[aria-label="Placed by City, Standard project"]'));
@@ -337,14 +338,12 @@ test('the zoomed board opens the linked tile and returns from its Standard proje
   assert.ok(!state(id('map.36')).selected);
 });
 
-test('the space retains its accessible name and helper height when selected', async t => {
+test('the space retains its accessible name when selected', async t => {
   Object.assign(screen, {width: 375, height: 667, fontScale: 1});
   const view = game();
   view.waitingFor = {type: 'space', title: 'Select space for ocean tile', buttonLabel: 'Place ocean', spaces: ['1', '60']};
   const {id, tap, get} = await draw(t, play(view));
   await act(() => measure(id('map.board'), 343, 400));
-  const helper = () => native(id('turn.actions').firstElementChild!).style.lineHeight;
-  const height = helper();
   const padding = Reflect.get(native(id('turn.scroll')), 'contentContainerStyle');
   assert.ok(Object.assign({}, ...padding).paddingBottom <= layout.gap);
   const cell = id('map.60');
@@ -353,7 +352,6 @@ test('the space retains its accessible name and helper height when selected', as
   await tap(cell);
   assert.ok(state(cell).selected);
   assert.equal(label(cell), '60 · Ocean reserve');
-  assert.ok(height && helper() === height);
   await tap('tab.1');
   assert.equal(label(get('[data-id="mars.scroll"] [data-id="map.36"]')), 'E8 · City · Sol');
 });
@@ -481,8 +479,8 @@ test('resizing a second map pans to the selected edge without scrolling the focu
   assert.match(text(id('turn.actions')), /60 · Ocean reserve/);
 });
 
-for (const [width, height, fontScale, padding] of [[375, 667, 1, 4], [375, 667, 1.35, 4], [375, 667, 1.8, 0], [440, 956, 1.8, 4]]) {
-  test(`compound space hint and selection leave room for the action at ${width} × ${fontScale}`, async t => {
+for (const [width, height, fontScale] of [[375, 667, 1], [375, 667, 1.35], [375, 667, 1.8], [440, 956, 1.8]]) {
+  test(`compound space selection leaves room for the action at ${width} × ${fontScale}`, async t => {
     Object.assign(screen, {width, height, fontScale});
     const view = game();
     const claim = {type: 'space', title: 'Claim', buttonLabel: 'Claim', spaces: ['37', '60']};
@@ -494,9 +492,9 @@ for (const [width, height, fontScale, padding] of [[375, 667, 1, 4], [375, 667, 
     const top = () => Reflect.get(native(actions), 'contentContainerStyle').paddingTop;
     assert.equal(top(), 4);
     await tap(boards[0].querySelector<HTMLElement>('[data-id="map.60"]')!);
-    assert.match(text(actions), /Choose an available space.*60 · Ocean reserve/);
+    assert.match(text(actions), /60 · Ocean reserve.*Choose space$/);
     assert.ok(state(id('turn.submit')).disabled);
-    assert.equal(top(), padding);
+    assert.equal(top(), 4);
     await tap(boards[1].querySelector<HTMLElement>('[data-id="map.37"]')!);
     assert.equal(top(), 4);
     assert.ok(!state(id('turn.submit')).disabled);

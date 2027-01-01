@@ -1,6 +1,6 @@
 // A small, dependency-free boundary for the uploaded server's guest protocol.
 // Only the gateway needs the guest URLs. A seat ID grants control of that seat.
-import {playerName, type Difficulty} from './computers.ts';
+import {otherName, playerName, type Difficulty} from './computers.ts';
 
 export type Seat = {id: string; name: string; color: string};
 export type CreatedGame = {
@@ -115,16 +115,32 @@ export function turnNumber(view: PlayerView, color?: string) {
   return player ? view.players.indexOf(player) + 1 : 0;
 }
 
+// Speaks the same number beside a name that shows only its color.
+export function turnPosition(view: PlayerView, player: PublicPlayer) {
+  const number = view.players.indexOf(player) + 1;
+  return number > 0 && `Position ${number} of ${view.players.length}`;
+}
+
+/*
+ * Names a player for a sentence or a list.
+ *
+ * Adds the color when two players have the same name. A turn number would change while a message is still on screen.
+ */
+export function fullName({players, color}: Roster, player: Roster['players'][number]) {
+  const name = playerName(player.name);
+  const shared = players.some(other => other !== player && playerName(other.name).toLowerCase() === name.toLowerCase());
+  return (player.color === color ? name : otherName(name)) + (shared ? ' (' + player.color + ')' : '');
+}
+
 export function playerLabel(roster: Roster, color: string) {
   const player = playerByColor(roster.players, color);
   if (!player?.name?.trim()) return color;
-  let name = playerName(player.name);
-  const lower = name.toLowerCase();
-  if (roster.players.some(other => other !== player && other.name?.trim() && playerName(other.name).toLowerCase() === lower)) {
-    const seat = seatNumber(color);
-    name += ', ' + (seat ? 'Seat ' + seat : color);
-  }
-  return name + (color === roster.color ? ' (you)' : '');
+  return fullName(roster, player) + (color === roster.color ? ' (you)' : '');
+}
+
+// Two standard projects share their names with cards, so the engine marks them. Also cleans a sentence with such names.
+export function cardName(name: string) {
+  return name.replace(/:SP\b/g, '');
 }
 
 export function messageText(msg?: Message | string, roster?: Roster): string {
@@ -265,6 +281,7 @@ type GameOptions = {
   startingCorporations: number;
   startingPreludes: number;
   showVP: string;
+  fastModeOption?: boolean;
 };
 // A newer server can send a bonus this build does not know.
 export type GlobalTrack = {steps: number[]; bonuses: {value: number; bonus: string}[]};
@@ -305,6 +322,9 @@ export type ActivityEntry = {
   history?: {
     turn?: string;
     action?: string;
+
+    // The action of another player that this line belongs to. Earlier apps count every line with an action as one.
+    of?: string;
     actor?: string;
     role?: 'action' | 'result';
     effects?: ActionEffect[];
@@ -337,6 +357,9 @@ export type PlayerView = {
   id: string;
   color: string;
   requestId?: string;
+
+  // The same version always means the same view for the same seat. Older services send none.
+  version?: string;
   game: Game;
   players: (PublicPlayer & {
     computer?: Difficulty;
@@ -389,18 +412,19 @@ export function viewerSeat(view: PlayerView, player: PublicPlayer = view.thisPla
     !!boardSeat(view, boardKey(player));
 }
 
-// Unlike turn order, the seat assigned at creation never rotates.
+// Unlike turn order, the seat assigned at creation never rotates. Players only see turn order, so never show this number.
 const colors = ['red', 'green', 'yellow', 'blue', 'black'];
 export const seatNumber = (color?: string) => colors.indexOf(color ?? '') + 1;
 
 // Mirror NewGameConfig. The server reads players[].first to set the first seat.
 // Drafting applies to research in later generations only.
-export function gameConfig(names: readonly string[], draft = false, showVP: 'all' | 'yours' = 'yours') {
+export function gameConfig(names: readonly string[], draft = false, showVP: 'all' | 'yours' = 'yours', fastMode = false) {
   if (showVP !== 'all' && showVP !== 'yours') throw new GameError(400, 'Choose who can see scores.');
   if (!Array.isArray(names) || names.length < 2 || names.length > colors.length) {
     throw new GameError(400, 'Choose two to five players.');
   }
   if (typeof draft !== 'boolean') throw new GameError(400, 'Choose whether to draft.');
+  if (typeof fastMode !== 'boolean') throw new GameError(400, 'Choose whether to use Fast mode.');
   const players = names.map((raw, index) => {
     const name = typeof raw === 'string' ? raw.trim() : '';
     if (!name || name.length > 20) {
@@ -443,7 +467,7 @@ export function gameConfig(names: readonly string[], draft = false, showVP: 'all
     ceosDraftVariant: false,
     undoOption: false,
     showTimers: false,
-    fastModeOption: false,
+    fastModeOption: fastMode,
     showVP,
     shuffleMapOption: false,
     randomMA: 'No randomization',
@@ -572,8 +596,9 @@ export async function createGame(
   names: readonly string[],
   draft = false,
   showVP: 'all' | 'yours' = 'yours',
+  fastMode = false,
 ): Promise<CreatedGame> {
-  const config = gameConfig(names, draft, showVP);
+  const config = gameConfig(names, draft, showVP, fastMode);
   const data = await request(normalizeServer(server) + '/api/creategame', config);
   // Never assign invites by index unless the response preserves the expected seats.
   if (

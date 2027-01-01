@@ -67,7 +67,7 @@ test('stored resource labels are specific, with a preview only on the paid Direc
   assert.equal(storedAmount(4, 'Director'), '4 Directors');
   assert.equal(storedAmount(3), '3 resources');
   const buy: Prompt = {type: 'card', min: 0, max: 1, buttonLabel: 'Buy', title: {
-    message: 'Would you like pay 12 M€ and one Director to play ${0}', data: [],
+    message: 'Would you like to pay 12 M€ and one Director to play ${0}', data: [],
   }};
   assert.equal(storedChange(buy, menu([])), 'Directors · 4 → 3');
   assert.equal(storedChange({...buy, title: 'Buy cards'}, menu([])), undefined);

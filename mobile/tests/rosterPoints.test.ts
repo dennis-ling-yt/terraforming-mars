@@ -113,7 +113,7 @@ for (const width of [375, 440]) {
     await check('unavailable');
 
     const fail = () => assert.fail('unavailable seat opened');
-    await render(h(Waiting, {view, onPlayers: fail, onCards: fail, onMars: fail, onRematch: fail, onActivity: fail}));
+    await render(h(Waiting, {view, onPlayers: fail, onRematch: fail}));
     assert.ok(!id('review.open'));
     assert.match(text(), /Ranking unavailable/);
     assert.doesNotMatch(text(), /wins|tied|#1|47\.5|915/);

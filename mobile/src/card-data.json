@@ -1,7 +1,7 @@
 {
   "Adaptation Technology": {
     "type": "active",
-    "description": "+/- 2 Effect: Your global requirements are +2 or -2 steps, your choice in each case. 1 VP",
+    "description": "Effect: Your global requirements are +2 or -2 steps, your choice in each case. 1 VP",
     "tags": [
       "science"
     ],
@@ -2077,7 +2077,7 @@
   },
   "Herbivores": {
     "type": "active",
-    "description": "Requires 8% oxygen. +1 animal to this card. -1 any plant production Effect: When you place a greenery tile, add an animal to this card. 1 VP per 2 animals on this card.",
+    "description": "Requires 8% oxygen. +1 animal to this card. -1 any plant production. Effect: When you place a greenery tile, add an animal to this card. 1 VP per 2 animals on this card.",
     "tags": [
       "animal"
     ],
@@ -2506,7 +2506,7 @@
   },
   "Insulation": {
     "type": "automated",
-    "description": "Decrease your heat production any number of steps and increase your M€ production the same number of steps. -X +",
+    "description": "Decrease your heat production any number of steps and increase your M€ production the same number of steps.",
     "tags": [],
     "requirements": "",
     "cost": 2,
@@ -3786,7 +3786,7 @@
   },
   "Pets": {
     "type": "active",
-    "description": "Add 1 animal to this card. Effect: When any city tile is placed, add an animal to this card. Animals may not be removed from this card 1 VP per 2 animals here.",
+    "description": "Add 1 animal to this card. Effect: When any city tile is placed, add an animal to this card. Animals may not be removed from this card. 1 VP per 2 animals here.",
     "tags": [
       "earth",
       "animal"
@@ -4537,7 +4537,7 @@
   },
   "Special Design": {
     "type": "event",
-    "description": "The next card you play this generation is +2 or -2 steps in global requirements, your choice. +/- 2",
+    "description": "The next card you play this generation is +2 or -2 steps in global requirements, your choice.",
     "tags": [
       "science"
     ],
@@ -5304,7 +5304,7 @@
   },
   "Helion": {
     "type": "corporation",
-    "description": "You start with 3 heat production and 42 M€. x Effect: You may use heat as M€. You may not use M€ as heat.",
+    "description": "You start with 3 heat production and 42 M€. Effect: You may use heat as M€. You may not use M€ as heat.",
     "tags": [
       "space"
     ],
@@ -5403,7 +5403,7 @@
   },
   "Inventrix": {
     "type": "corporation",
-    "description": "As your first action in the game, draw 3 cards. Start with 45 M€. +/- 2 Effect: Your temperature, oxygen, ocean, and Venus requirements are +2 or -2 steps, your choice in each case.",
+    "description": "As your first action in the game, draw 3 cards. Start with 45 M€. Effect: Your temperature, oxygen, ocean, and Venus requirements are +2 or -2 steps, your choice in each case.",
     "tags": [
       "science"
     ],
@@ -6549,7 +6549,7 @@
   },
   "Hired Raiders": {
     "type": "event",
-    "description": "Steal up to 2 steel, or 3 M€ from any player. steal",
+    "description": "Steal up to 2 steel, or 3 M€ from any player.",
     "tags": [],
     "requirements": "",
     "cost": 1,
@@ -6589,7 +6589,7 @@
   },
   "Indentured Workers": {
     "type": "event",
-    "description": "The next card you play this generation costs 8 M€ less. next card -1 VP",
+    "description": "The next card you play this generation costs 8 M€ less. -1 VP",
     "tags": [],
     "requirements": "",
     "cost": 0,
@@ -7265,7 +7265,7 @@
   },
   "Power Infrastructure": {
     "type": "active",
-    "description": "x Action: Spend any amount of energy and gain that amount of M€.",
+    "description": "Action: Spend any amount of energy and gain that amount of M€.",
     "tags": [
       "power",
       "building"
@@ -7515,7 +7515,7 @@
   },
   "Robotic Workforce": {
     "type": "automated",
-    "description": "Duplicate only the production box of one of your building cards. Copy A",
+    "description": "Duplicate only the production box of one of your building cards.",
     "tags": [
       "science"
     ],
@@ -10240,7 +10240,7 @@
   },
   "Floating Trade Hub": {
     "type": "prelude",
-    "description": "X Action: Add 2 floaters to ANY card, or remove any number of floaters here to gain that many of one standard resource.",
+    "description": "Action: Add 2 floaters to ANY card, or remove any number of floaters here to gain that many of one standard resource.",
     "tags": [
       "space"
     ],
@@ -10500,7 +10500,7 @@
   },
   "Project Eden": {
     "type": "prelude",
-    "description": "Place 1 ocean tile, 1 city tile, and 1 greenery tile. Discard 3 cards. -3",
+    "description": "Place 1 ocean tile, 1 city tile, and 1 greenery tile. Discard 3 cards.",
     "tags": [
       "city",
       "plant"

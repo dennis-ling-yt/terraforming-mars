@@ -9,6 +9,7 @@ import {ProductionIcon, ProductionPlate} from './CardFace';
 import {faceScale} from './cardGuide';
 import {fitBlockers} from './presentation';
 import {c, faceLayout, layout, resources, size, type} from './design';
+import {useMeasured} from './useMeasured';
 
 type Result = NonNullable<CardAdvice['consequence']>;
 
@@ -47,8 +48,8 @@ const divider = StyleSheet.hairlineWidth;
 
 // Measure the actual glyphs and every possible remainder in the same font as the visible line.
 function Blockers({reasons, width, opening, scale}: {reasons: CardHint[]; width: number; opening: boolean; scale: number}) {
-  const [widths, setWidths] = useState<number[]>([]);
   const fontSize = size.caption * scale;
+  const [widths, setWidths] = useMeasured<Array<number>>(JSON.stringify([fontSize, reasons], ['text', 'icons', 'production']), []);
   const total = reasons.length;
   const textHint = opening && reasons.some(hint => !hint.icons.length);
   const inset = textHint ? layout.gap : 0;

@@ -195,7 +195,7 @@ test('incomplete conversion targets and malformed claim groups fall back without
     {...plants('7'), spaces: []}, {...plants('8'), spaces: undefined}, broken, pass, {...claim, options: [null!]},
   ])));
   for (const i of [0, 1, 2]) assert.equal(value(id('option.' + i)), undefined);
-  assert.equal(text(id('option.0')), 'Convert 7 plants into greenery');
+  assert.equal(text(id('option.0')), 'Place greenery for 7 plants');
   assert.equal(text(id('option.2')), 'Claim a milestone');
   assert.equal(Reflect.get(native(id('option.4')), 'disabled'), true);
   assert.ok(id('option.3'));
@@ -265,7 +265,7 @@ test('a missing action or standard card leaves Pass available without advertisin
     assert.equal(Reflect.get(native(id('option.' + i)), 'disabled'), true);
     assert.equal(value(id('option.' + i)), undefined);
   }
-  assert.equal(text(id('option.0')), action.title);
+  assert.equal(text(id('option.0')), 'Use card action');
   await tap('option.2');
   assert.ok(id('turn.submit'));
 });
@@ -323,7 +323,7 @@ test('spent actions stay inspectable in a mixed picker and uncertain actions kee
   await render(page(menu([menu([action]), {...option('Spend steel'), loss: {target: 'blue', resource: 'steel', amount: 1}}])));
   assert.match(text(id('option.1')), /Your steel/);
   await tap('option.0');
-  assert.equal(text(id('option.0')), action.title);
+  assert.equal(text(id('option.0')), 'Use card action');
   assert.ok(id('turn.submit'));
   await tap('option.0');
   assert.equal(checked(id('select.Space Elevator')), false);
@@ -414,6 +414,26 @@ test('the 375 pt conversion row has room for the full stock at default size', as
   // The 13 pt semibold stock with tabular digits measures 115.2 pt in Core Text.
   assert.ok(column - 2 * (borderWidth + paddingHorizontal) - icon.width - top.gap >= 116);
 });
+
+for (const [height, close] of [[667, true], [956, false]] as const) {
+  test((close ? 'a folded Recap leaves room for seven actions and Pass' : 'the menu keeps its spacing') + ' on a screen ' + height + ' points tall', async t => {
+    const sell = {type: 'card', title: 'Sell patents', buttonLabel: 'Sell', cards: view.cardsInHand};
+    const state = {...view, players: [{...view.thisPlayer, tableau: [{name: 'Mine'}]}, {...player, color: 'red', name: 'Luna', tableau: [{name: 'Mine'}]}],
+      turnWindow: {scope: 'boundary', boundary: 'b', incomplete: false, entries: [
+        {actor: 'red', kind: 'card', generation: 1, ordinal: 1, text: 'Luna played Mine', timestamp: 1, private: false},
+      ]}} as unknown as PlayerView;
+    const root = menu([pass, sell, standard, fund, projects, action, heat, claim]);
+    Object.assign(screen, {width: close ? 375 : 440, height, fontScale: 1});
+    const {id, tap} = await draw(t, page(root, state));
+    const gap = () => native(id('option.7').closest('[data-id="turn.scroll"]')!.firstElementChild!).style.gap;
+    const scale = phoneScale(screen.width);
+    assert.equal(gap(), 14 * scale);
+    await tap('recap.toggle');
+    assert.equal(gap(), (close ? 4 : 14) * scale);
+    const {minHeight, paddingVertical} = native(id('option.7')).style;
+    assert.deepEqual([minHeight, paddingVertical], close ? [60, 8] : [70, 10]);
+  });
+}
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
   test('End Turn keeps its place and tile width before the full Pass row at ' + width, async t => {
@@ -747,7 +767,7 @@ test('only complete unambiguous card groups disappear from a current action menu
     assert.ok(id('option.0') && id('option.1'));
     await render(page(menu([root])));
     await tap('option.0');
-    assert.equal(id('option.0').getAttribute('aria-label'), group.title);
+    assert.equal(id('option.0').getAttribute('aria-label'), group === action ? 'Use card action' : group.title);
     assert.equal(id('option.2').getAttribute('aria-label'), pass.title);
   }
   const blocked = {...projects, cards: [{name: 'Lichen', isDisabled: true}]};
@@ -863,4 +883,51 @@ test('alternate payments and free offers remain available with no cash', async t
     }
     assert.equal(Reflect.get(native(id('turn.submit')), 'disabled'), false);
   }
+});
+
+const taken = (actionsTakenThisRound: number, gameOptions = {fastModeOption: true}) =>
+  ({...view, thisPlayer: {...player, actionsTakenThisRound}, game: {...view.game, gameOptions}}) as PlayerView;
+const second = menu([projects, pass], 'Take your next action');
+for (const run of [
+  {name: 'after one Fast mode action', root: second, state: taken(1), title: 'Take your second action or pass', short: 'Second action or pass'},
+  {name: 'before a Fast mode action', root: menu([projects, pass]), state: taken(0),
+    title: 'Take your first action', short: 'First action'},
+  {name: 'after two actions of the last player', root: second, state: taken(2),
+    title: 'Take your next action', short: 'Next action'},
+  {name: 'without Pass', root: menu([projects, heat], 'Take your next action'), state: taken(1), title: 'Take your next action', short: 'Next action'},
+  {name: 'without Fast mode', root: second, state: taken(1, {fastModeOption: false}), title: 'Take your next action', short: 'Next action'},
+]) {
+  test('the Turn heading ' + run.name + ' reads the same aloud at every text size', async t => {
+    const {main, id, tap, render} = await draw(t, null);
+    for (const [fontScale, shown] of [[1, run.title], [1.786, run.title], [3.571, run.short]] as const) {
+      Object.assign(screen, {width: 375, height: 667, fontScale});
+      await render(page(run.root, run.state));
+      const [heading, ...others] = Array.from(main.querySelectorAll<HTMLElement>('[data-role="header"]')).filter(node => /action/i.test(node.textContent!));
+      assert.equal(heading.textContent, shown);
+      assert.equal(heading.getAttribute('aria-label') ?? heading.textContent, run.title);
+      assert.deepEqual(others, []);
+      await tap('option.0');
+      assert.ok(id('choice.change').getAttribute('aria-label')!.startsWith(run.title + '. Play project card'));
+      await render(null);
+    }
+  });
+}
+
+test('passing after one action looks and works the same with Fast mode', async t => {
+  Object.assign(screen, {width: 375, height: 667, fontScale: 1});
+  const looks: string[] = [];
+  const {id, tap, text, render} = await draw(t, null);
+  for (const state of [taken(1), taken(1, {fastModeOption: false})]) {
+    const moves: Action[] = [];
+    await render(page(second, state, {onSubmit: move => moves.push(move)}));
+    const row = id('option.1').innerHTML;
+    await tap('option.1');
+    assert.equal(text(id('turn.submit')), 'Pass for this generation');
+    // A confirmation right after the choice is ignored as a double tap.
+    await act(() => Reflect.get(native(id('turn.submit')), 'onPress')({nativeEvent: {timestamp: Date.now() + 500}}));
+    assert.deepEqual(moves, [{type: 'or', index: 1, response: {type: 'option'}}]);
+    looks.push(row);
+    await render(null);
+  }
+  assert.equal(looks[0], looks[1]);
 });

@@ -38,7 +38,7 @@ test('a screen reader meets each scale as one image that names its bonuses', () 
     'Oceans 1 of 2, 1 left.',
   ]);
   // Groups each scale on iPhone. The web controls ignore it.
-  const scales: React.ReactElement<{accessible?: boolean}>[] = GlobalTracks({game}).props.children;
+  const scales: React.ReactElement<{accessible?: boolean}>[] = GlobalTracks.type({game}).props.children;
   assert.deepEqual(scales.map(scale => scale.props.accessible), [true, true, true]);
 });
 

@@ -45,7 +45,7 @@ const hooks = registerHooks({
     return {shortCircuit: true, format: 'module', source: transpile(url)};
   },
 });
-const {Covered} = await import('../src/navigation.ts');
+const {Covered} = await import('../src/cover.ts');
 const {CardRow} = await import('../src/CardRow.tsx');
 const {CardRows} = await import('../src/CardList.tsx');
 const {Tableau} = await import('../src/Tableau.tsx');
@@ -187,7 +187,7 @@ for (const height of [667, 844, 956]) {
       } as unknown as PlayerView,
       onSubmit() {}, onRefresh: async () => {}, onBack() {}, onMenu() {}, onActivity() {}, save() {}, covered: false,
     } as unknown as React.ComponentProps<typeof Play>));
-    assert.equal(shown().split('Select how to pay for milestone').length, 2);
+    assert.equal(shown().split('Claim a milestone').length, 2);
     assert.match(shown(), /Pay 8 M€/);
   });
 }

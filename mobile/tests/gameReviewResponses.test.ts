@@ -25,8 +25,8 @@ test('response totals follow ranked seats without changing ties, Pace or moments
   view.players[0].responseSummary = {elapsedMs: 0, responses: 0};
   view.players[2].responseSummary = {elapsedMs: 183729891, responses: 62};
   const after = review(view)!;
-  assert.deepEqual(after.rows.map(r => [r.seat, r.rank, r.responseValues?.map(v => v.value)]), [
-    [3, 1, ['2d 3h', '62']], [1, 2, undefined], [2, 2, undefined], [4, 4, ['0s', '0']],
+  assert.deepEqual(after.rows.map(r => [r.color, r.rank, r.responseValues?.map(v => v.value)]), [
+    ['yellow', 1, ['2d 3h', '62']], ['red', 2, undefined], ['green', 2, undefined], ['blue', 4, ['0s', '0']],
   ]);
   assert.deepEqual(after.rows.map(r => r.values), before.rows.map(r => r.values));
   assert.deepEqual(after.notes, before.notes);
@@ -132,7 +132,7 @@ const {Waiting, BoardSummary} = await import('../src/Players.tsx');
 const {AllPlayers} = await import('../src/PlayerComparison.tsx');
 
 function results(view: PlayerView) {
-  return h(Waiting, {view, onCards() {}, onMars() {}, onActivity() {}, onPlayers() {}, onRematch() {}});
+  return h(Waiting, {view, onPlayers() {}, onRematch() {}});
 }
 
 test('incomplete VP cannot award a place by cash or announce a winner on any finished surface', async t => {
@@ -166,7 +166,7 @@ test('incomplete VP cannot award a place by cash or announce a winner on any fin
     screen.fontScale = scale;
     await render(h(ReviewSheet, {view: {...view}, close() {}}));
     unranked();
-    assert.ok(get('[aria-label="Fern, Seat 2"]'));
+    assert.ok(get('[aria-label="Fern"]'));
     assert.ok(get('[aria-label="Fern, Total VP, Unavailable"]'));
     assert.ok(get('[aria-label="Fern, Responses, 1 response"]'));
     assert.ok(get('[aria-label="Luna, Total VP, 48"]'));
@@ -182,7 +182,7 @@ test('invalid totals and unresolved cash ties preserve seats without making up p
   for (const total of [undefined, null, 0.5, '48', NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
     Object.assign(fern.victoryPointsBreakdown, {total});
     const data = review(view)!;
-    assert.deepEqual(data.rows.map(r => r.seat), [1, 2, 3, 4]);
+    assert.deepEqual(data.rows.map(r => r.color), ['red', 'green', 'yellow', 'blue']);
     assert.ok(data.rows.every(r => !r.rank && !r.shared));
     assert.deepEqual(data.notes, []);
     assert.equal(data.rows.find(row => row.color === fern.color)!.total, undefined);
@@ -190,7 +190,7 @@ test('invalid totals and unresolved cash ties preserve seats without making up p
   Object.assign(fern, {victoryPointsBreakdown: undefined});
   assert.equal(review(view)!.rows.find(row => row.color === fern.color)!.total, undefined);
   Object.assign(fern, {victoryPointsBreakdown: {total: 48}, megacredits: undefined});
-  assert.deepEqual(review(view)!.rows.map(r => r.seat), [1, 2, 3, 4]);
+  assert.deepEqual(review(view)!.rows.map(r => r.color), ['red', 'green', 'yellow', 'blue']);
   assert.ok(review(view)!.rows.every(r => !r.rank && !r.shared));
   assert.deepEqual(review(view)!.notes, []);
 });
@@ -205,7 +205,7 @@ test('a real tie keeps the shared win and the next place on Turn and Scores', as
   assert.match(text(id('player.red')), /#3/);
   await render(h(ReviewSheet, {view, close() {}}));
   assert.match(text(), /Luna, Fern tie for first/);
-  assert.ok(get('[aria-label="Fern, Seat 2, Tied #1"]'));
+  assert.ok(get('[aria-label="Fern, Tied #1"]'));
   assert.match(text(), /shares the rank/);
 });
 
@@ -265,8 +265,8 @@ test('one breakdown notice names the missing seats in display order', async t =>
   for (const i of [0, 1, 2]) view.players[i].victoryPointsBreakdown.city++;
   await render(h(ReviewSheet, {view: {...view}, close() {}}));
   assert.equal(text().split('Breakdown unavailable').length, 2);
-  assert.ok(text().includes('Breakdown unavailable for Luna (Seat 3), Luna (Seat 1) and Sol'));
-  for (const name of ['Luna (Seat 3)', 'Luna (Seat 1)', 'Sol']) {
+  assert.ok(text().includes('Breakdown unavailable for Luna (yellow), Luna (red) and Sol'));
+  for (const name of ['Luna (yellow)', 'Luna (red)', 'Sol']) {
     assert.equal(text(get('[aria-label="' + name + ', Cities, Unavailable"]')), '?');
   }
 });

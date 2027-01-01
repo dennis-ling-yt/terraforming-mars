@@ -15,12 +15,13 @@ const ui = {
   listeners: new Set<(state: string) => void>(),
   launchStates: [] as string[],
   reminder: '',
-  lobby: {} as {home: Home; open: (table: Table) => void; retry: () => void; create: () => void},
+  lobby: {} as {home: Home; busy: boolean; open: (table: Table) => void; retry: () => void; create: () => void},
   play: {} as React.ComponentProps<typeof import('../src/Play').default>,
   mount: {},
   useRef: React.useRef,
   tools: new Map<string, () => void>(),
   removeDevice: () => {},
+  fonts: true,
 };
 Object.assign(globalThis, {window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true, ui});
 const {createRoot} = require('react-dom/client');
@@ -41,7 +42,7 @@ const mocks: Record<string, string> = {
     export const View = p => p.children, Text = View, ScrollView = View,
       KeyboardAvoidingView = View, Modal = p => p.visible && p.children,
       ActivityIndicator = () => null, TextInput = ActivityIndicator;
-    export const StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles}, AccessibilityInfo = {}, Keyboard = {}, Linking = {};
+    export const StyleSheet = {flatten: style => Object.assign({}, ...[style].flat(Infinity)), create: styles => styles}, AccessibilityInfo = {}, Keyboard = {dismiss() {}}, Linking = {};
   `,
   'react-native-safe-area-context': 'export const SafeAreaProvider = p => p.children, SafeAreaView = SafeAreaProvider',
   'expo-status-bar': 'export const StatusBar = () => null',
@@ -58,21 +59,24 @@ const mocks: Record<string, string> = {
     }
   `,
   '@expo/vector-icons/Ionicons': 'export default () => null',
-  'expo-font': 'export const useFonts = () => [true]',
+  'expo-font': 'export const useFonts = () => [ui.fonts]',
   './boardArt': 'export const boardArt = {font: 1}',
   './UI': `
     export {Pressable as Control} from 'react-native';
-    export const InMenu = p => p.children;
     export const styles = {}, c = {}, Tool = p => { ui.tools.set(p.label, p.onPress); return null; },
       Button = Tool, Backdrop = () => null, Banner = Tool, Field = Tool, Toggle = Tool;
   `,
   './CardRow': 'export const CardRow = () => null',
+  './ActivityLine': 'export default () => null',
   './ActionResults': `
     export const actionCard = () => undefined, describedAction = () => false;
     export const ActionResults = () => null, Tile = () => null;
   `,
   './NamedPlayer': 'export const NamedPlayer = () => null',
-  './StockTable': 'export const stockInert = () => undefined',
+  './StockTable': `
+    export const UnderStock = p => p.children;
+    export class StockState {subscribe = () => () => undefined; set() {}}
+  `,
   './Play': 'export default function Play(p) { ui.play = p; ui.mount = ui.useRef({}).current; return p.notice; }',
   './LobbyView': 'export const CopyButton = () => null, Lobby = p => { ui.lobby = p; return null; }',
 };
@@ -102,7 +106,7 @@ function view(marker: string, generation = 1) {
 
 async function render(t: TestContext, initial: object = home, status = 200) {
   t.mock.timers.enable({apis: ['setTimeout', 'Date']});
-  const calls: {path: string; body: {id?: string; marker?: string; generation?: number};
+  const calls: {path: string; body: {id?: string; marker?: string; generation?: number; base?: string};
     signal: AbortSignal; reply: (value: unknown, status?: number) => void}[] = [];
   t.mock.method(globalThis, 'fetch', (url: string, init: RequestInit) =>
     new Promise<Response>(resolve => calls.push({
@@ -134,6 +138,29 @@ async function render(t: TestContext, initial: object = home, status = 200) {
   return {run, take, respond, state, tick, open, calls};
 }
 
+test('the lobby loads while the fonts do, and nothing shows before both', async t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date']});
+  const paths: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    paths.push(new URL(url).pathname);
+    return paths.length === 1 ? Response.json(home) : new Promise(() => {});
+  });
+  ui.fonts = false;
+  Object.assign(ui, {lobby: undefined});
+  const root = createRoot(window.document.querySelector('main'));
+  t.after(() => {
+    ui.fonts = true;
+    return act(() => root.unmount());
+  });
+  await act(async () => {root.render(React.createElement(App)); await settle();});
+  assert.equal(paths[0], '/home');
+  assert.equal(ui.lobby as unknown, undefined);
+  ui.fonts = true;
+  await act(async () => {root.render(React.createElement(App)); await settle();});
+  assert.equal(ui.lobby.home.name, 'sol');
+  assert.equal(paths.filter(path => path === '/home').length, 1);
+});
+
 test('a burst catches up from the applied view and stops on the final board', async t => {
   const {open, respond, take, calls, run} = await render(t);
   await open();
@@ -146,6 +173,24 @@ test('a burst catches up from the applied view and stops on the final board', as
   await respond('/view', {...view('end'), game: {phase: 'end'}, waitingFor: undefined});
   assert.equal(ui.play.view.game.phase, 'end');
   assert.equal(calls.length, 0);
+});
+
+test('a check that finds the same game renders nothing and keeps its moves', async t => {
+  const {run, respond, open, calls, tick, state} = await render(t);
+  await open();
+  const before = ui.play;
+  await respond('/changes', {changed: true});
+  await respond('/view', view('start'));
+  assert.equal(ui.play, before);
+  await tick(1000);
+  await respond('/changes', {changed: true});
+  await respond('/view', {...view('next'), players: [{name: 'sol', color: 'red'}, {name: 'eli', color: 'blue'}]});
+  assert.notEqual(ui.play.view, before.view);
+  assert.equal(ui.play.view.thisPlayer, before.view.thisPlayer, 'unchanged parts stay the same objects');
+  assert.equal(ui.play.view.players[0], before.view.players[0]);
+  await run(() => {void ui.play.onSubmit({type: 'card', cards: []}, 'Choose');});
+  assert.deepEqual(calls.filter(call => call.path === '/move').length, 1);
+  await state('background');
 });
 
 test('background cancels a read, resume and reconnect catch up once, and late errors cannot sign out', async t => {
@@ -554,4 +599,109 @@ test('Activity retains the current log on failure, retries and follows only the 
   await run(() => check.reply({changed: true}));
   await respond('/view', view('another', 3));
   assert.match(window.document.body.textContent, /Earlier/);
+});
+
+test('History is read again when an updated service sends the same game with a new version', async t => {
+  const {open, respond, take, run, tick} = await render(t);
+  await open();
+  await run(ui.play.onActivity);
+  const entries = (text: string) => [{text, timestamp: 1, private: false}];
+  const check = take('/changes');
+  await respond('/activity', entries('Before'));
+  await run(() => check.reply({changed: true, view: {...ui.play.view, version: 'updated'}}));
+  assert.match(window.document.body.textContent, /Before/);
+  await respond('/activity', entries('After'));
+  assert.match(window.document.body.textContent, /After/);
+  await tick(1000);
+  take('/changes');
+});
+
+test('an open page of an earlier generation is read again after an update of the service, not after a move', async t => {
+  const {open, respond, take, run, calls} = await render(t);
+  await open();
+  await run(ui.play.onActivity);
+  const entries = (text: string) => [{text, timestamp: 1, private: false}];
+  let check = take('/changes');
+  await respond('/activity', entries('First'));
+  const update = (marker: string, version: string) =>
+    run(() => check.reply({changed: true, view: {...view(marker, 2), version}}));
+  await update('rollover', 'aaaaaaaa1');
+  check = take('/changes');
+  await respond('/activity', entries('Second'));
+  await run(ui.tools.get('Previous generation')!);
+  await respond('/activity', entries('Earlier'));
+  await update('move', 'aaaaaaaa2');
+  check = take('/changes');
+  assert.equal(calls.length, 0);
+  await update('move', 'bbbbbbbb2');
+  await respond('/activity', entries('Told differently'));
+  assert.match(window.document.body.textContent, /Told differently/);
+});
+
+test('going back shows a usable lobby before it is checked again', async t => {
+  const {run, take, respond, open, calls} = await render(t);
+  await open();
+  take('/changes');
+  await run(() => ui.play.onBack());
+  assert.ok(!ui.lobby.busy);
+  const check = take('/home');
+  await run(() => ui.lobby.open(ui.lobby.home.games[1]));
+  assert.ok(check.signal.aborted);
+  assert.equal(calls[0].body.id, 'two');
+  await respond('/view', view('second'));
+  await run(() => check.reply({...home, games: []}));
+  assert.equal(ui.play.view.marker, 'second');
+});
+
+test('a service that sends versions answers a change in one trip and an unchanged check without a copy', async t => {
+  const {run, take, respond, state, calls} = await render(t);
+  take('/changes');
+  await run(() => ui.lobby.open(ui.lobby.home.games[0]));
+  const first = take('/view');
+  assert.ok(!('base' in first.body));
+  await run(() => first.reply({...view('start'), version: 'a'}));
+  const changes = take('/changes');
+  assert.deepEqual(changes.body, {id: 'one', marker: 'start', view: true, base: 'a', supportsStackRanking: true});
+  await run(() => changes.reply({changed: true, view: {...view('rival'), version: 'b'}}));
+  assert.equal(ui.play.view.marker, 'rival');
+  assert.equal(take('/changes').body.base, 'b');
+  assert.equal(calls.length, 0);
+  const known = ui.play.view;
+  await state('inactive');
+  await state('active');
+  const check = take('/view');
+  assert.equal(check.body.base, 'b');
+  await run(() => check.reply({version: 'b'}));
+  assert.equal(ui.play.view, known);
+  assert.ok(!ui.play.delayed);
+});
+
+test('an answer without a game never replaces another version', async t => {
+  const {run, take, state} = await render(t);
+  take('/changes');
+  await run(() => ui.lobby.open(ui.lobby.home.games[0]));
+  await run(() => take('/view').reply({...view('start'), version: 'a'}));
+  take('/changes');
+  await state('inactive');
+  await state('active');
+  await run(() => take('/view').reply({version: 'b'}));
+  assert.ok(ui.play.delayed);
+  assert.equal(ui.play.view.marker, 'start');
+});
+
+test('joining shows the game that the answer holds, or reads it from an older service', async t => {
+  for (const together of [true, false]) {
+    await t.test(String(together), async t => {
+      const {run, take, respond, calls} = await render(t, {...home, games: [{...games[0], joined: false}]});
+      take('/changes');
+      await run(() => ui.lobby.open(ui.lobby.home.games[0]));
+      const join = take('/join');
+      assert.deepEqual(join.body, {id: 'one', view: true, supportsStackRanking: true});
+      await run(() => join.reply(together ? {view: view('start')} : {}));
+      if (!together) await respond('/view', view('start'));
+      assert.equal(ui.play.view.marker, 'start');
+      take('/changes');
+      assert.equal(calls.length, 0);
+    });
+  }
 });

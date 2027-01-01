@@ -172,6 +172,8 @@ export function newStrategyVersion(level) {
 // Keep alternate legal candidates for prompts whose constraints can only be
 // checked by the rules engine. Never mutate the game to evaluate a candidate.
 export function choices(v, level, strategyVersion = 1) {
+  // Passing after one action gives up the later turns too, so weigh a Fast mode second action like a first one.
+  if (v.game.gameOptions?.fastModeOption) v = {...v, thisPlayer: {...v.thisPlayer, actionsTakenThisRound: 0}};
   const base = strategy(v, level);
   const ai = level === 'hard' && [2, 3].includes(strategyVersion) ? hardStrategy(v, base, adjacent, payment, strategyVersion) : base;
   const pay = (p, card) => ai.payment ? ai.payment(p, card) : payment(v, p, card);

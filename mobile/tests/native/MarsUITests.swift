@@ -348,13 +348,8 @@ final class MarsUITests: XCTestCase {
         XCTAssertTrue(app.frame.contains(submit.frame) && submit.isHittable)
     }
 
-    private func checkPreview(_ card: String) {
-        find(card)
-        find("Preview · No move submitted")
-    }
-
     private func reviewTarget() {
-        checkPreview("Asteroid")
+        find("Asteroid")
         find("Remove 2 plants from luna")
         capture("Asteroid target before payment")
         tap("Skip removal")
@@ -516,9 +511,9 @@ final class MarsUITests: XCTestCase {
         try lobby(seat, alerts: alerts)
         if seat == 0 && !returning {
             let owner = find("seat.red").label
-            XCTAssertTrue(owner.contains("sol (you), Seat 1") && owner.contains(" TR"))
+            XCTAssertTrue(owner.contains("sol (you), Position 1 of 2") && owner.contains(" TR"))
             XCTAssertTrue(owner.contains("victory points") || control("game.ownScore").label.contains("victory points"))
-            XCTAssertTrue(find("seat.green").label.contains("luna, Seat 2"))
+            XCTAssertTrue(find("seat.green").label.contains("luna, Position 2 of 2"))
             find("game.stock")
             checkTable("luna")
             tap("tab.1")
@@ -597,7 +592,7 @@ final class MarsUITests: XCTestCase {
                 tap("turn.submit")
             case 9:
                 tap("turn.submit")
-                checkPreview("Hired Raiders")
+                find("Hired Raiders")
                 stageTarget("Steal 2 steel from sol")
                 XCTAssertEqual(try progress().revision, 9)
                 tap("stage.confirm")

@@ -26,7 +26,7 @@ export function startingCards(view: PlayerView) {
   return [...corporation, ...(view.preludeCardsInHand ?? [])];
 }
 
-function contentWidth(width: number) {
+export function contentWidth(width: number) {
   return Math.min(width, layout.maxWidth) - 2 * layout.gutter;
 }
 
@@ -90,6 +90,11 @@ export const tileNames = [
   'Restricted Area',
 ];
 
+export const offMars: Record<string, string> = {c01: 'Ganymede', c02: 'Phobos'};
+export function spaceName({id, a9}: Pick<Space, 'id' | 'a9'>) {
+  return offMars[id] ?? a9 ?? id;
+}
+
 export type PlacementLink = {id: string; event: string};
 export function placementTarget(spaces: Space[], target: PlacementLink) {
   if (!target.id || typeof target.event !== 'string' || !target.event) return;
@@ -98,7 +103,7 @@ export function placementTarget(spaces: Space[], target: PlacementLink) {
   const [space] = matches;
   if (space.id !== target.id || space.placement?.event !== target.event) return;
   if (space.tileType === undefined || !Number.isInteger(space.tileType) || !tileNames[space.tileType]) return;
-  if (space.spaceType === 'colony' && !['c01', 'c02'].includes(space.id)) return;
+  if (space.spaceType === 'colony' && !offMars[space.id]) return;
   return space.id;
 }
 
@@ -108,7 +113,7 @@ export function activityPlacement(entry: ActivityEntry, spaces: Space[], actor: 
   const id = placementTarget(spaces, target);
   const space = id ? spaces.find(space => space.id === id) : undefined;
   if (space?.tileType === undefined) return;
-  return {tile: space.tileType, coordinate: space.a9 ?? space.id, locate,
+  return {tile: space.tileType, coordinate: spaceName(space), locate,
     actor: actor && !entry.parts && entry.text.startsWith(actor + ' ') ? actor : undefined, open: () => locate(target)};
 }
 
@@ -133,6 +138,12 @@ export function placements(heights: number[], count: number, width: number, gap:
     return {left: column * (width + gap), top};
   });
   return {positions, height: Math.max(0, Math.max(...columns) - gap)};
+}
+
+// The cells in the first rows of the grid, whichever way `placements` fills it.
+export function firstCells(total: number, count: number, rows: number, downColumns = false) {
+  const {positions} = placements(Array<number>(total).fill(1), count, 1, 0, downColumns);
+  return positions.flatMap(({top}, i) => top < rows ? [i] : []);
 }
 
 export function fitBlockers(width: number, widths: ReadonlyArray<number>, moreWidth: (n: number) => number, gap: number) {

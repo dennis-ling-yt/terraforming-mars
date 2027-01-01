@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
+import type {GestureResponderEvent} from 'react-native';
 import type {PlayerView} from '../src/game.ts';
+import {pressGuard} from '../src/turnDraft.ts';
 import {size} from '../src/design.ts';
 
 const {GameHeader} = await import('../src/GameHeader.tsx');
@@ -100,11 +102,11 @@ test('a late generation measurement cannot shift compact stats after entering pa
   }
   await render(header(true));
   const gap = () => native(id('game.globals')).style.gap;
-  assert.equal(gap(), 24);
+  assert.equal(gap(), 24.5);
   await act(() => prior({nativeEvent: {layout: {width: 42, height: 20}}}));
-  assert.equal(gap(), 24);
+  assert.equal(gap(), 24.5);
   await act(() => measure(id('game.phase'), 26, 20));
-  assert.equal(gap(), 22);
+  assert.equal(gap(), 22.5);
 });
 
 test('payment progress follows the measured 276 pt cutoff beside Games', async t => {
@@ -121,7 +123,7 @@ test('payment progress follows the measured 276 pt cutoff beside Games', async t
     ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), [45, 72, 83, 52][i], 20));
   });
   assert.ok(!id('game.overflow'));
-  await resize(263);
+  await resize(225);
   assert.ok(id('game.overflow'));
   await resize(275);
   assert.equal(progressSize(), size.small);
@@ -145,7 +147,7 @@ for (const width of [375, 440]) {
     const root = native(id('game.stats').parentElement!).onLayout;
     await render(header(true));
     await act(() => root({nativeEvent: {layout: {width: width - 84, height: 44}}}));
-    assert.equal(gap(), width === 375 ? 18.5 : 32.5);
+    assert.equal(gap(), width === 375 ? 20.5 : 32.5);
     await render(header(false));
     assert.equal(gap(), width === 375 ? 31.5 : 48);
   });
@@ -205,6 +207,18 @@ test('Games leaves room for its label at large text without shrinking the target
   assert.deepEqual([width, minWidth, height, paddingHorizontal], [undefined, 58, 44, 4]);
 });
 
+test('the second tap on Games is not one on the button that appears under it', async t => {
+  t.after(() => pressGuard.record(-Infinity));
+  const {get} = await draw(t, h(GameHeader, {
+    title: 'Test', player: view.thisPlayer, view, busy: true, onBack() {},
+    stepBack: {label: 'Back to standard projects', back() {}},
+  }));
+  const event = {nativeEvent: {timestamp: performance.now(), pageX: 350, pageY: 26}} as unknown as GestureResponderEvent;
+  assert.ok(!pressGuard.captureRepeat(event));
+  await act(() => Reflect.get(native(get('[aria-label="Back to games"]')), 'onPress')(event));
+  assert.ok(pressGuard.captureRepeat(event));
+});
+
 test('the prior Games size cannot widen the stats row after enlarging text at the same width', async t => {
   screen.width = 440;
   const nested = () => h(GameHeader, {
@@ -218,7 +232,7 @@ test('the prior Games size cannot widen the stats row after enlarging text at th
   await render(nested());
   await act(() => {
     measure(container(), 263, 44);
-    ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), [45, 72, 83, 52][i], 20));
+    ['phase', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), [55, 90, 100, 62][i], 20));
   });
   assert.ok(id('game.overflow'));
   await act(() => old({nativeEvent: {layout: {width: 290, height: 44}}}));
@@ -299,7 +313,7 @@ test('enlarged projects keep oceans when all four fields fit at the minimum gap'
     assert.equal(text(id('game.phase')), 'G' + generation);
     assert.ok(!id('game.overflow'));
     assert.ok(native(id('game.globals')).style.gap >= 4);
-    await act(() => measure(id('game.stats').parentElement!, 224, 44));
+    await act(() => measure(id('game.stats').parentElement!, 205, 44));
     assert.ok(id('game.overflow'));
     assert.equal(native(id('game.globals')).style.gap, 12);
   }
@@ -345,6 +359,19 @@ test('enlarged web payments reserve the minimum gap between oceans and Games', a
   assert.ok(native(id('game.globals')).style.marginLeft < 0);
 });
 
+test('the bar takes its smaller size before a number leaves it', async t => {
+  Object.assign(screen, {width: 440, fontScale: 1.35});
+  const {id, text} = await draw(t, h(GameHeader, {title: 'Test', player: view.thisPlayer, view, busy: false, onBack() {}}));
+  const fit = (widths: Record<string, number>) => act(() => {
+    for (const [key, width] of Object.entries(widths)) measure(id('game.' + key), width, 24);
+  });
+  assert.equal(text(id('game.phase')), 'Gen 3');
+  await fit({phase: 70, temperature: 95, oxygen: 120, oceans: 95});
+  assert.equal(text(id('game.phase')), 'G3');
+  await fit({phase: 30, temperature: 85, oxygen: 105, oceans: 85});
+  assert.equal(text(id('game.phase')), 'G3');
+});
+
 test('large private scores use the space inside Home and keep the scroll hint clear of Games', async t => {
   const {Platform} = await import('react-native');
   t.mock.property(Platform, 'OS', 'web');
@@ -370,3 +397,27 @@ test('large private scores use the space inside Home and keep the scroll hint cl
   await render(h(GameHeader, {...props, stepBack: {label: 'Back to projects', back() {}}}));
   assert.ok(native(id('game.overflow')).style.marginRight >= 4);
 });
+
+for (const [fontScale, sizes] of [[1, [39, 42, 66, 73, 61]], [1.35, [22, 50, 64, 87, 65]]] as const) {
+  test('every gap from Back to Games is the same during a move at text size ' + fontScale, async t => {
+    Object.assign(screen, {width: 440, fontScale});
+    const mine = {...view.thisPlayer, victoryPointsBreakdown: {total: 45}};
+    const state = {...view, players: [mine], thisPlayer: mine, game: {...view.game, gameOptions: {showVP: 'yours'}}} as PlayerView;
+    const {id} = await draw(t, h(GameHeader, {title: 'Test', player: state.thisPlayer, view: state, busy: false, onBack() {},
+      stepBack: {label: 'Back to projects', back() {}}}));
+    const viewport = 440 - 44 - 58 - 16 - (16 - Math.max(4, (58 - 39 * fontScale) / 2));
+    await act(() => {
+      measure(id('game.stats').parentElement!, viewport, 44);
+      ['phase', 'ownScore', 'temperature', 'oxygen', 'oceans'].forEach((key, i) => measure(id('game.' + key), sizes[i], 20));
+    });
+    assert.ok(!id('game.overflow'));
+    const {gap, paddingLeft} = Object.assign({}, ...Reflect.get(native(id('game.stats')), 'contentContainerStyle'));
+    const {marginLeft, marginRight} = native(id('game.stats')).style;
+    const inset = Math.max(4, (58 - 39 * fontScale) / 2);
+    const first = 8 + 22 - 5 + marginLeft + paddingLeft;
+    const strip = viewport - marginLeft - marginRight;
+    const last = strip - paddingLeft - sizes.reduce((a, b) => a + b, 0) - 4 * gap - native(id('game.globals')).style.marginLeft + marginRight + 8 + inset;
+    assert.ok(Math.abs(first - gap) <= 0.5, first + ' and ' + gap);
+    assert.ok(Math.abs(last - gap) <= 3, last + ' and ' + gap);
+  });
+}

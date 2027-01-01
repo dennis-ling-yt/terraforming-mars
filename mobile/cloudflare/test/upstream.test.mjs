@@ -80,8 +80,10 @@ test('a phone with the old Vitor menu refreshes before submitting another move',
       card(...o.cards.slice(0, o.min).map(c => c.name)))} : card(waitingFor.cards[0].name);
     await api(seat, 'move', {id, requestId, action});
   }
+  const running = await api(0, 'view', {id});
   await stack.restart();
   const current = await api(0, 'view', {id});
+  assert.deepEqual(running, current);
   const action = {type: 'or', index: 0, response: {type: 'option'}};
   await api(0, 'preview', {id, requestId: 'old-turn', actions: [action]}, 409);
   await api(0, 'move', {id, requestId: 'old-turn', action}, 409);

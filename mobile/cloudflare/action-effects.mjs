@@ -85,6 +85,13 @@ export function publicChange(line) {
   if (line.playerId !== undefined || subject?.type !== LogMessageDataType.PLAYER) return;
   const drawn = draws(line);
   if (drawn) return {kind: 'draw', player: subject.value, amount: drawn};
+
+  // Some cards, such as Arctic Algae, write the amount into the sentence itself.
+  const fixed = /^\$\{0\} gained ([1-9]\d*):([rp]):(\w+): (?:from|for) /.exec(line.message);
+  const resource = fixed?.[3] === 'mc' ? 'megacredits' : fixed?.[3];
+  if (ALL_RESOURCES.includes(resource)) {
+    return {kind: fixed[2] === 'p' ? 'production' : 'stock', player: subject.value, unit: resource, amount: Number(fixed[1])};
+  }
   const sign = /^\$\{0\} gained /.test(line.message) ? 1 :
     /^\$\{0\} lost /.test(line.message) || line.message === '${3} stole ${1} ${2} from ${0}' ? -1 : 0;
   const n = sign * Number(amount?.value);
@@ -95,7 +102,7 @@ export function publicChange(line) {
   return kind && {kind, player: subject.value, unit: unit.value, amount: n};
 }
 
-// Observe only this command's restored instance. The engine also pays automatic costs
+// Observe only this command. The engine also pays automatic costs
 // without a submitted payment, and a net balance can hide a simultaneous gain.
 function observe(player) {
   const paid = {};
@@ -116,6 +123,14 @@ function observe(player) {
   return {paid, stock: player.stock.asUnits(), production: player.production.asUnits(), tr: player.terraformRating};
 }
 
+// The next command can continue on this game and observes it from the start.
+function release(game) {
+  for (const p of game.players) {
+    delete p.stock.deduct;
+    delete p.pay;
+  }
+}
+
 // Lists one player's own changes since they were observed.
 function changes(player, seat, {paid, stock, production, tr}) {
   return [
@@ -134,6 +149,8 @@ const keptCards = '${0} kept ${1} project cards';
 export function recordOpening(game, event, offset) {
   const before = game.players.map(observe);
   return (next, lines) => {
+    release(game);
+
     // An unanswered choice leaves these totals incomplete.
     if (next.tail.length) return;
     for (const [seat, player] of game.players.entries()) {
@@ -173,6 +190,7 @@ export function recordEffects(player, state, {start, turn, action, spaces, offse
   // The normal greenery action subtracts plants directly, after paying placement bonuses.
   if (action === 'plants') before[seat].paid.plants = player.plantsNeededForGreenery;
   return (next, lines, projectIndex) => {
+    release(game);
     let index = prior?.index;
 
     // A Prelude can play a paid project. Split the results at its own public play line.

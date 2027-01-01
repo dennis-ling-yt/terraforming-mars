@@ -211,7 +211,7 @@ test('a Director offer keeps paid discard separate from free discard through rev
     director: {spendable: 27, shortfall: 3, discarded: true},
     cards: [{name, warnings: ['preludeFizzle'], stage: true}]};
   const {tap, id, get, press, text, refresh, moves} = await turn(t, offer, async () => ({}));
-  assert.match(text(), /Would you like to pay 12 M€ and one Director to play Industrial Complex/);
+  assert.match(text(), /Choose how to discard Industrial Complex/);
   const lens = id('details.' + name);
   assert.equal(native(lens.parentElement!.parentElement!).style.width, 331 / 3);
   await tap(lens);
@@ -228,7 +228,7 @@ test('a Director offer keeps paid discard separate from free discard through rev
   const paidStyle = native(paid).style;
   const freeHeight = native(free).style.minHeight;
   assert.ok(freeHeight >= layout.tap);
-  const borders = (paidStyle.borderTopWidth ?? paidStyle.borderWidth ?? 0) + paidStyle.borderBottomWidth;
+  const borders = (paidStyle.borderTopWidth ?? paidStyle.borderWidth ?? 0) + (paidStyle.borderBottomWidth ?? 0);
   assert.ok(60 + 2 * paidStyle.paddingVertical + borders + native(paid.parentElement!).style.gap + freeHeight <= 131);
   await tap(free);
   assert.equal(text(id('turn.submit')), 'Discard Prelude');
@@ -322,7 +322,7 @@ test('a nested discard names the cost before the reveal and keeps Back distinct 
   assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to options');
   await tap('select.Mine');
   await press('stage.next');
-  assert.match(text(id('stage.screen')), /Preview.*Discard Mine.*Confirming reveals a card.*MARS\s+UNIVERSITY/);
+  assert.match(text(id('stage.screen')), /Discard Mine.*Confirming reveals a card.*MARS\s+UNIVERSITY/);
   assert.deepEqual(order(id('stage.screen')), ['Mars University', 'Mine']);
   assert.equal(text(id('stage.confirm')), 'Confirm and draw');
   assert.equal(id('stage.back').getAttribute('aria-label'), 'Back to cards');

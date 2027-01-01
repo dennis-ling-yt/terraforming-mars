@@ -11,10 +11,6 @@ export const boardIcons = {ocean: 'oceans', card: 'cards'} as const;
 export const c = {
   controlEdge: '#899ab0',
   lens: '#fff2',
-  glass: '#1a2230f2',
-  blurredGlass: '#1a223099',
-  glassRim: 'inset 0px 0px 0px 0.5px #ffffff2e, inset 0px 1px 0px 0px #ffffff1f',
-  glassShadow: '0px 8px 24px 0px #00000066',
   discount: '#54ff87',
   selectedCard: '#37e8bd',
   lockedCard: '#ff6846',
@@ -82,7 +78,7 @@ export function playerColor(color: string) {
   return playerColors[color] ?? c.muted;
 }
 
-export const layout = {tap: 44, gutter: 16, radius: 10, small: 6, gap: 8, maxWidth: 620, compact: 365};
+export const layout = {tap: 44, near: 32, gutter: 16, radius: 10, small: 6, gap: 8, maxWidth: 620, compact: 365};
 export function phoneScale(width: number) {
   return Math.min(1, Math.max(0.85, width / 440));
 }

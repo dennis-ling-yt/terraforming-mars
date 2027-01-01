@@ -10,7 +10,8 @@ const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {default: TurnRecap} = await import('../src/TurnRecap.tsx');
 const {StagedMove} = await import('../src/StagedMove.tsx');
 const {default: PlayForm} = await import('../src/PlayForm.tsx');
-const {buttonTitle, decide, lossPreview} = await import('../src/decisions.ts');
+const {decide, lossPreview} = await import('../src/decisions.ts');
+const {buttonTitle} = await import('../src/buttonTitle.ts');
 
 for (const width of [375, 440]) {
   for (const repeated of [true, false]) {
@@ -124,6 +125,7 @@ test('a repeated target cannot stay selected or be submitted while another is av
   const {get, tap, text} = await draw(t, h(PlayForm, {view, prompt, draft, onChange: change}));
   assert.doesNotMatch(text(), /Yourself|sol/);
   assert.ok(!decide(view, prompt, draft).response);
+  assert.equal(buttonTitle(prompt, {}, view), 'Choose player');
   await tap(get('[aria-label="luna"]'));
   assert.deepEqual(change.mock.calls[0]?.arguments, [{value: 'blue'}]);
   assert.deepEqual(decide(view, prompt, {value: 'blue'}).response, {type: 'player', player: 'blue'});
@@ -183,6 +185,41 @@ for (const width of [375, 440]) {
   });
 }
 
+test('a staged question repeats neither the page title nor its own instruction', async t => {
+  const view = structuredClone(before) as unknown as PlayerView;
+  const page = (name: string, prompt: Prompt, draft: Plan['steps'][number]['draft'] = {}) => h(StagedMove, {view, plan: {name, actions: [{type: 'card', cards: [name]}], steps: [{prompt, draft}]},
+    draft: {}, clearance: 0, paused: false, busy: false, recover: () => assert.fail(), refresh: async () => {},
+    preview: () => assert.fail(), update() {}, cancel: () => assert.fail(), submit: () => assert.fail()});
+  const {id, text, render} = await draw(t, page('Aquifer Pumping', {type: 'payment', title: 'Select how to pay for Aquifer Pumping action',
+    buttonLabel: 'Pay', amount: 8, paymentOptions: {steel: true}}));
+  assert.equal(text().split('Aquifer Pumping').length, 2);
+  await render(page('Biomass Combustors', {type: 'player', title: 'Select player to decrease plants production by 1 step(s)',
+    buttonLabel: 'Decrease', players: ['red', 'blue']}));
+  assert.match(text(), /Choose who loses 1 plant production/);
+  assert.doesNotMatch(text(), /Choose a player/);
+  assert.equal(id('stage.next').getAttribute('aria-label'), 'Choose player');
+  assert.ok(Reflect.get(native(id('stage.next')), 'disabled'));
+  await render(page('Flooding', {type: 'or', title: 'Select an option', buttonLabel: 'Save', options: [
+    {type: 'player', title: 'Select adjacent player to remove 4 M€ from', buttonLabel: 'Remove credits', players: ['red', 'blue']},
+    {type: 'option', title: 'Do nothing', buttonLabel: 'Save'}]}, {index: 0}));
+  assert.equal(id('stage.next').getAttribute('aria-label'), 'Choose player');
+});
+
+test('only the first Director payment is headed Board of Directors', async t => {
+  const view = structuredClone(before) as unknown as PlayerView;
+  const name = 'Huge Asteroid';
+  view.waitingFor = {type: 'card', title: {message: 'Would you like to pay 12 M€ and one Director to play ${0}', data: [{type: 3, value: name}]},
+    buttonLabel: 'Buy', min: 0, max: 1, cards: [{name}]};
+  const pay = (amount: number): Prompt => ({type: 'payment', title: 'Select how to pay ' + amount + ' M€', buttonLabel: 'Pay', amount, paymentOptions: {heat: true}});
+  const page = (steps: Plan['steps']) => h(StagedMove, {view, plan: {name, actions: [{type: 'card', cards: [name]}], steps},
+    draft: {}, clearance: 0, paused: false, busy: false, recover: () => assert.fail(), refresh: async () => {},
+    preview: () => assert.fail(), update() {}, cancel: () => assert.fail(), submit: () => assert.fail()});
+  const {text, render} = await draw(t, page([{prompt: pay(12), draft: {}}]));
+  assert.match(text(), /Board of Directors/);
+  await render(page([{prompt: pay(12), draft: {}}, {prompt: pay(5), draft: {}}]));
+  assert.doesNotMatch(text(), /Board of Directors/);
+});
+
 test('a saved loss option resolves its message against the current roster', async t => {
   const view = structuredClone(before) as unknown as PlayerView;
   const prompt: Prompt = {type: 'or', title: 'Remove plants', buttonLabel: 'Choose', options: [
@@ -237,7 +274,7 @@ test('Flooding keeps a nested choice but updates the saved name when blue become
   ]};
   const plan: Plan = {name: 'Flooding', actions: [{type: 'card', cards: ['Flooding']},
     {type: 'or', index: 0, response: {type: 'player', player: 'blue'}}],
-    steps: [{prompt, draft: {index: 0, children: {0: {value: 'blue'}}}, summary: 'Remove credits · luna'}, {draft: {}}]};
+    steps: [{prompt, draft: {index: 0, children: {0: {value: 'blue'}}}, summary: 'Remove M€ · luna'}, {draft: {}}]};
   const pending = {...plan, steps: plan.steps.slice(0, -1)};
   const preview = t.mock.fn(() => new Promise<never>(() => {}));
   const page = (view: PlayerView, plan: Plan) => h(StagedMove, {view, plan, draft: {}, clearance: 0, paused: false, busy: false,
@@ -246,12 +283,12 @@ test('Flooding keeps a nested choice but updates the saved name when blue become
   const {text, render} = await draw(t, null);
   for (const state of [pending, plan]) {
     await render(page(view, state));
-    assert.match(text(), /Remove credits · luna/);
+    assert.match(text(), /Remove M€ · luna/);
     await render(page({...view, players: [...view.players, {...view.players[1], name: 'terra'}]}, state));
-    assert.match(text(), /Remove credits · blue/);
-    assert.doesNotMatch(text(), /Remove credits · luna/);
+    assert.match(text(), /Remove M€ · blue/);
+    assert.doesNotMatch(text(), /Remove M€ · luna/);
     await render(page(view, state));
-    assert.match(text(), /Remove credits · luna/);
+    assert.match(text(), /Remove M€ · luna/);
   }
   assert.equal(preview.mock.callCount(), 1);
   assert.deepEqual(preview.mock.calls[0].arguments, [plan.actions]);

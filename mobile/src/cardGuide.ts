@@ -266,7 +266,7 @@ export function storedChange(prompt: Prompt, view: PlayerView) {
     return count !== undefined && count >= amount ? unit + ' · ' + count + ' → ' + (count - amount) : undefined;
   }
   if (prompt.type !== 'card' || prompt.min !== 0 || prompt.max !== 1 || prompt.buttonLabel !== 'Buy' ||
-      typeof prompt.title === 'string' || prompt.title.message !== 'Would you like pay 12 M€ and one Director to play ${0}') return;
+      typeof prompt.title === 'string' || !/^Would you like (?:to )?pay 12 M€ and one Director to play /.test(prompt.title.message)) return;
   const count = view.thisPlayer.tableau.find(c => c.name === 'Board of Directors')?.resources;
   return count && count > 0 ? 'Directors · ' + count + ' → ' + (count - 1) : undefined;
 }

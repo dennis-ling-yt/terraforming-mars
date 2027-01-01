@@ -5,6 +5,8 @@ import {draw, native, screen} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {Seats} = await import('../src/Players.tsx');
+const {phoneScale} = await import('../src/design.ts');
+const {nameWidth} = await import('../src/shortName.ts');
 
 function game(count: number) {
   const players = ['red', 'yellow', 'green', 'black', 'blue'].slice(0, count).map((color, i) => ({
@@ -16,7 +18,7 @@ function game(count: number) {
 
 test('header positions follow generation order, including players who already passed', async t => {
   const view = game(5);
-  const row = () => h(Seats, {view, player: view.thisPlayer});
+  const row = () => h(Seats, {view: structuredClone(view), player: view.thisPlayer});
   const {id, text, render} = await draw(t, row());
   for (const phase of ['action', 'production', 'research', 'drafting', 'end']) {
     view.game.phase = phase;
@@ -60,7 +62,7 @@ for (const count of [2, 3, 5]) {
   test('a pass keeps the strip height and the order at ' + count + ' players', async t => {
     screen.width = 440;
     const view = game(count);
-    const row = () => h(Seats, {view, player: view.thisPlayer});
+    const row = () => h(Seats, {view: structuredClone(view), player: view.thisPlayer});
     const {id, render, text} = await draw(t, row());
     const size = () => native(id('seat.red')).style;
     const before = size();
@@ -81,6 +83,38 @@ for (const count of [2, 3, 5]) {
     await render(row());
     assert.doesNotMatch(text(), /Passed/);
     assert.equal(text(id('order.ring.red')), '1');
+  });
+}
+
+for (const [width, fontScale, showVP] of [
+  [375, 1, 'yours'],
+  [375, 1.353, 'yours'],
+  [440, 1.353, 'all'],
+] as const) {
+  test('names fit beside their circles at ' + width + ', text ' + fontScale + ', VP ' + showVP, async t => {
+    Object.assign(screen, {width, fontScale});
+    const view = game(5);
+    view.game.gameOptions.showVP = showVP;
+    ['Brave', 'First', 'Fourth', 'Fifth'].forEach((name, i) => Object.assign(view.players[i + 1], {name: 'Alexanderthe' + name}));
+    const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
+    for (const {color} of view.players) {
+      const ring = id('order.ring.' + color);
+      const name = native(ring.nextElementSibling!);
+      const room = native(id('seat.' + color)).style.width - native(ring).style.width - 3;
+      assert.ok(nameWidth(ring.nextElementSibling!.textContent!) * name.style.fontSize * phoneScale(width) * fontScale <= room);
+    }
+  });
+}
+
+for (const [name, scrolls] of [['Alexandertheold', true], ['borealis', false], ['mmonster', false]] as const) {
+  test('large text ' + (scrolls ? 'scrolls the strip before it squeezes look-alike names' : 'keeps every seat in view with one ' + name), async t => {
+    Object.assign(screen, {width: 375, fontScale: 1.353});
+    const view = game(5);
+    if (scrolls) view.players[2].name = 'AlexandertheGreat';
+    view.players[1].name = name;
+    const {id} = await draw(t, h(Seats, {view, player: view.thisPlayer}));
+    assert.equal(!!id('cards.overflow'), scrolls);
+    assert.match(id('order.ring.yellow').nextElementSibling!.textContent!, scrolls ? /^Al.*….+/ : /^(bo.*…|mm…?)$/);
   });
 }
 
@@ -172,14 +206,14 @@ for (const width of [375, 440]) {
     view.game.gameOptions.showVP = 'all';
     view.players[1].name = 'alexandramontgomery1';
     view.players[2].name = 'alexandramontgomery2';
-    const row = () => h(Seats, {view, player: view.thisPlayer});
+    const row = () => h(Seats, {view: structuredClone(view), player: view.thisPlayer});
     screen.width = width;
     const {id, text, render} = await draw(t, row());
     for (const fontScale of [1, 1.6]) {
       screen.fontScale = fontScale;
       await render(row());
-      assert.match(text(id('seat.yellow')), /^2al…y1/);
-      assert.match(text(id('seat.green')), /^3al…y2/);
+      assert.match(text(id('seat.yellow')), /^2a.*…y1/);
+      assert.match(text(id('seat.green')), /^3a.*…y2/);
       assert.match(id('seat.yellow').getAttribute('aria-label')!, /^alexandramontgomery1,/);
       assert.match(id('seat.green').getAttribute('aria-label')!, /^alexandramontgomery2,/);
     }
@@ -189,7 +223,7 @@ for (const width of [375, 440]) {
 for (const width of [375, 440]) {
   test('private points follow generation beside the tracks at both text settings at ' + width, async t => {
     const view = game(2);
-    const row = () => h(GameHeader, {view, player: view.thisPlayer, title: 'Table', busy: false, onBack() {}});
+    const row = () => h(GameHeader, {view: structuredClone(view), player: view.thisPlayer, title: 'Table', busy: false, onBack() {}});
     const {id, render, text} = await draw(t, row());
     for (const fontScale of [1, 1.6]) {
       Object.assign(screen, {width, fontScale});
@@ -230,7 +264,7 @@ test('zero is a private score, missing points and a missing seat leave no score 
   Object.assign(screen, {width: 375, fontScale: 1});
   const view = game(5);
   view.game.generation = 12;
-  const row = () => h(GameHeader, {view, player: view.thisPlayer, title: 'Table', busy: false, onBack() {}});
+  const row = () => h(GameHeader, {view: structuredClone(view), player: view.thisPlayer, title: 'Table', busy: false, onBack() {}});
   view.thisPlayer.victoryPointsBreakdown.total = 128;
   const {id, text, render} = await draw(t, row());
   assert.match(text(id('game.stats')), /^G12128 VP/);

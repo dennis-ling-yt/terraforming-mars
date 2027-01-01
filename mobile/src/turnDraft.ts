@@ -162,6 +162,37 @@ export function guardNextPress(choose: () => void, visit?: {live: boolean}) {
   };
 }
 
+// The last view of recently opened games, held in memory only. A view is replaced whole or removed, never changed.
+// Nothing may be sent from one before the service has confirmed it.
+export class KeptGames {
+  private readonly views = new Map<string, PlayerView>();
+
+  // `table` is from `tableKey`. A view without a seat removes the one from before.
+  keep(table: string, view: PlayerView) {
+    this.views.delete(table);
+    if (!viewerSeat(view)) return;
+    this.views.set(table, view);
+    const [oldest] = this.views.keys();
+    if (this.views.size > 5) this.views.delete(oldest);
+  }
+
+  read(table: string) {
+    return this.views.get(table);
+  }
+
+  drop(table: string) {
+    this.views.delete(table);
+  }
+
+  retain(tables: ReadonlyArray<string>) {
+    for (const table of this.views.keys()) if (!tables.includes(table)) this.views.delete(table);
+  }
+
+  clear() {
+    this.views.clear();
+  }
+}
+
 // Private selections live only in this signed-in app session. Reopening a table
 // must load a fresh server view before it can match a saved selection.
 export class SessionDrafts {

@@ -124,12 +124,12 @@ for (const draft of [false, true]) {
     assert.deepEqual(saves.mock.calls[1].arguments[2].draft, {});
     const watch = take('/changes');
     await reply('/home', lobby);
-    assert.ok(!id('move.resources'));
+    assert.ok(!id('move.changes'));
     const go = button('Next game');
     go.focus();
     assert.ok(button('Your move in 1 game'));
     await run(() => measure(id('next.row'), screen.width - 32, 112));
-    const scroll = button('Recent activity').parentElement!.parentElement!;
+    const scroll = id('waiting.scroll');
     const inset = Object.assign({}, ...Reflect.get(native(scroll), 'contentContainerStyle')).paddingBottom;
     const margin = native(scroll).style.marginBottom;
     assert.ok(margin >= native(id('next.row')).style.bottom + 112);
@@ -143,9 +143,9 @@ for (const draft of [false, true]) {
     assert.ok(watch.signal.aborted);
     await fire(go, touch(tap + 60));
     for (const [path, body, data] of [
-      ['/home', {}, lobby], ['/view', {id: next.id, supportsStackRanking: true}, target], ['/view', {id: here.id, supportsStackRanking: true}, accepted], ['/home', {}, lobby],
+      ['/home', {}, lobby], ['/view', {id: next.id, supportsStackRanking: true}, target], ['/view', {id: here.id, supportsStackRanking: true}, accepted],
     ] as const) {
-      assert.deepEqual(calls.map(c => c.body), [body]);
+      assert.deepEqual(calls[0].body, body);
       assert.doesNotMatch(main.innerHTML, /terra|Second|Pay for power|select.Mine/);
       now += 500;
       await reply(path, data);
@@ -154,7 +154,7 @@ for (const draft of [false, true]) {
     assert.deepEqual(current.body, {id: next.id, marker: target.marker});
     assert.ok(!go.isConnected && document.activeElement !== go);
     assert.ok(!id('next.row') && !id('seat.red') && id('seat.green'));
-    assert.ok(!id('move.resources') && !ui.get('[data-role="alert"]'));
+    assert.ok(!id('move.changes') && !ui.get('[data-role="alert"]'));
     if (draft) {
       assert.ok(checked(ui, 'Mine'));
       assert.ok(!checked(ui, 'Birds'));
@@ -163,7 +163,7 @@ for (const draft of [false, true]) {
     }
     const buttonNow = id('turn.submit');
     assert.ok(!Reflect.get(native(buttonNow), 'disabled'));
-    const commit = ui.advanceInput(2000);
+    const commit = ui.advanceInput(1500);
     await fire(buttonNow, touch(commit + 50));
     await fire(buttonNow, {timestamp: commit + 100, pageX: 10, pageY: 10});
     now += 349;

@@ -9,10 +9,11 @@ import {CardHintLine, cardStripHeight, Consequence, HintIcons} from './CardHintL
 import {cardEffect, standardProjects, standardDescriptions} from './effects';
 import {LinearGradient} from 'expo-linear-gradient';
 import {CardFace} from './CardFace';
-import type {Card, PlayCheck} from './game';
+import {cardName, type Card, type PlayCheck} from './game';
 import {actionRules} from './actionRules';
-import {Covered} from './navigation';
-import {useTap} from './gameSwipes';
+import {CurrentCover, useCloseCovered} from './cover';
+import {usePressVisit, useTap} from './gameSwipes';
+import {same} from './same';
 import {guardNextPress} from './turnDraft';
 import {PhoneScale} from './Phone';
 import {BottomSheet, focusOn} from './FilterSheet';
@@ -21,7 +22,20 @@ import {cardGrid} from './presentation';
 import type {GridScroll} from './Mosaic';
 import {c, layout, type, resources, faceLayout, largeCard, plate, readerSize, size, type CardSize} from './design';
 import {Button, Control, Revision} from './UI';
-export const ProjectAdvice = React.createContext<ReadonlyMap<Card, CardAdvice> | undefined>(new Map());
+
+type Projects = ReadonlyMap<Card, CardAdvice> | undefined;
+const Advice = React.createContext<Projects>(new Map());
+const Checked = React.createContext(true);
+
+// A card row depends only on whether the advice is current, so new advice for one card leaves the others alone.
+export function ProjectAdvice({value, children}: {value: Projects; children?: React.ReactNode}) {
+  return <Advice value={value}><Checked value={!!value}>{children}</Checked></Advice>;
+}
+export const useProjectAdvice = () => React.useContext(Advice);
+export const useAdviceChecked = () => React.useContext(Checked);
+
+// Finds what the open card can start. Asked only by its details, which draw again with every answer.
+export const Shortcut = React.createContext<((name: string) => {label: string; onPress: () => void} | undefined) | undefined>(undefined);
 
 type Props = {
   card: Card;
@@ -46,13 +60,12 @@ type Props = {
   reference?: boolean;
   actionStatus?: ActionStatus;
   useAction?: boolean;
-  shortcut?: {label: string; onPress: () => void};
 
   // The pick already made this pass, shown while other players choose.
   draftPick?: boolean;
 
   // Set when the parent draws the open card's details, so they survive the row moving.
-  detail?: {open: boolean; show: () => void; left: React.RefObject<boolean>};
+  detail?: {open: boolean; show: (name: string) => void; left: React.RefObject<boolean>};
 };
 
 export function credits(amount: number) {
@@ -80,8 +93,8 @@ export function cardPrice(card: Card, cost: number | undefined) {
 }
 
 function useDescription({card, owner, check, advice, openingPrice, purchaseCost, reference, actionStatus, useAction, onPress, limit, inspectOnly, played}: Props) {
-  const name = card.name.replace(/:SP$/, '');
-  const {info, printed, quote: valid} = cardPrice(card, card.comparison ?? (played ? undefined : card.calculatedCost));
+  const name = cardName(card.name);
+  const {info, printed, quote: valid} = cardPrice(card, played ? undefined : card.calculatedCost);
   const rules = actionRules(card.name);
   const effect = (useAction && rules?.action) || cardEffect(card.name);
   const spoken = played && rules ? [
@@ -102,20 +115,20 @@ function useDescription({card, owner, check, advice, openingPrice, purchaseCost,
         : quote ?? printed;
   const reduced = quote !== undefined && printed !== undefined && quote < printed;
 
-  // The generated rules include the "steal" caption shared by both options.
-  const description = card.name === 'Hired Raiders'
-    ? info.description.replace(/ steal$/, '')
-    : info.description || standard;
+  const description = info.description || standard;
   const condition = info.requirements;
   const quantity = card.resources ? storedAmount(card.resources, info.resourceType) : undefined;
   const production = card.bonusResource?.map((key) => resources[key]?.label ?? key).join(' + ');
   const extra = production && production + ' production';
-  const stale = !React.useContext(ProjectAdvice);
+  const stale = !useAdviceChecked();
   const preview = boardResult(card, !stale, advice);
   const notes = (stale && !played && card.facts?.result?.when !== 'played' ? [] : visibleCardNotes(card, advice))
-    .filter(note => note.tone !== 'result' || preview);
+    .filter(note => note.tone !== 'result' || preview)
+
+    // The stored amount below names the resource, so the points do not count it again.
+    .map(note => quantity ? {...note, detail: note.detail.replace(/ · \d+ resources? here$/, '')} : note);
   if (preview?.detail) notes.push({text: preview.compact, detail: preview.detail, tone: 'result'});
-  const priceLabel = reference ? 'ThorGate preview' : played ? 'Current comparison' : 'Play price';
+  const priceLabel = reference ? 'ThorGate preview' : 'Play price';
   const label = [
     name, owner, extra, kind,
     price !== undefined && (kind === 'corporation' ? 'Starts with ' : quote !== undefined ? priceLabel + ' ' : 'Printed price ') +
@@ -150,10 +163,13 @@ export function moveFocus(move: () => void) {
 export const FilterFocus = React.createContext<React.RefObject<React.ComponentRef<typeof View> | null> | undefined>(undefined);
 
 export function useSheet(identity = '') {
-  const covered = React.useContext(Covered);
   const [shown, setShown] = useState<string>();
-  const open = !covered && shown === identity;
+  const open = shown === identity;
   if (!open && shown !== undefined) setShown(undefined);
+  useCloseCovered(open, () => setShown(undefined));
+
+  // A card a filter hides keeps its state, but its details must not open again with it.
+  React.useLayoutEffect(() => () => setShown(undefined), []);
   return [open, (show: boolean) => setShown(show ? identity : undefined)] as const;
 }
 
@@ -162,7 +178,7 @@ export function useSheet(identity = '') {
 export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
   const trigger = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const previous = React.useRef(false);
-  const covered = React.useContext(Covered);
+  const cover = React.useContext(CurrentCover);
   const fallback = React.useContext(FilterFocus);
   React.useEffect(() => {
     const closed = previous.current && !open;
@@ -172,18 +188,22 @@ export function useDetailFocus(open: boolean, left?: React.RefObject<boolean>) {
 
       // A refresh can remove the inspected row while the list is still visible.
       return () => {
-        if (!trigger.current && fallback?.current && !left?.current) moveFocus(() => focusOn(fallback.current));
+        if (!trigger.current && fallback?.current && !left?.current) moveFocus(() => {
+          if (!cover?.covered) focusOn(fallback.current);
+        });
       };
     }
     if (!closed) return;
     const moved = left?.current;
     if (left) left.current = false;
-    if (covered || moved) return;
-    const cancel = moveFocus(() => focusOn(trigger.current ?? fallback?.current ?? null));
+    if (cover?.covered || moved) return;
+    const cancel = moveFocus(() => {
+      if (!cover?.covered) focusOn(trigger.current ?? fallback?.current ?? null);
+    });
     return () => {
       if (trigger.current || !fallback?.current) cancel();
     };
-  }, [open, left, covered, fallback]);
+  }, [open, left, cover, fallback]);
   return trigger;
 }
 
@@ -277,7 +297,7 @@ export function InspectCard({card, trigger, show}: {
       <Pressable accessible={false} tabIndex={-1} testID={`inspectStrip.${card.name}`} onPress={press}
         style={{position: 'absolute', left: 0, right: layout.tap, bottom: 0, height: cardStripHeight, zIndex: 1}} />
       <Pressable accessibilityRole="button" ref={trigger} testID={`details.${card.name}`}
-        accessibilityLabel={'Inspect ' + card.name.replace(/:SP$/, '')} onPress={press}
+        accessibilityLabel={'Inspect ' + cardName(card.name)} onPress={press}
         style={({pressed}) => [s.inspect, pressed && s.pressed]}>
         <Ionicons allowFontScaling={false} name="search" size={16} color={c.ink} />
       </Pressable>
@@ -285,10 +305,17 @@ export function InspectCard({card, trigger, show}: {
   );
 }
 
-export function CardRow(props: Props) {
-  const covered = React.useContext(Covered);
+// Draws again only when something it shows has changed.
+export const CardRow = React.memo(function CardRow(props: Props) {
+  // A release can arrive after a filter or another screen has hidden the card.
+  const visit = usePressVisit();
   const [shown, setShown] = useSheet(props.card.name);
-  const {open, show} = props.detail ?? {open: shown, show: () => setShown(true)};
+  const open = props.detail?.open ?? shown;
+  const show = () => {
+    if (!visit.live) return;
+    if (props.detail) props.detail.show(props.card.name);
+    else setShown(true);
+  };
   const own = React.useRef(false);
   const left = props.detail?.left ?? own;
   const trigger = useDetailFocus(open, left);
@@ -315,7 +342,7 @@ export function CardRow(props: Props) {
   const control = React.useId();
   const choose = !!onPress && !unavailable;
   const inspectCard = useTap(guardNextPress(show));
-  const activate = useTap(guardNextPress(choose ? onPress : show));
+  const activate = useTap(guardNextPress(choose ? () => {if (visit.live) onPress();} : show));
   const hint = choose ? selected ? 'Undo selection' : 'Select this card' : 'Open card details';
   const fresh = props.newUntil !== undefined && props.newUntil > Date.now();
   const action = choose ? label.replace(/\.$/, '') + '. ' + hint : label;
@@ -328,7 +355,7 @@ export function CardRow(props: Props) {
       {selected && chosen && <View ref={marker} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />}
       <View onStartShouldSetResponderCapture={tags?.length && !strip ? () => true : undefined}>
         {onPress && <InspectCard card={card} trigger={trigger} show={show} />}
-        {props.recap ? <Control ref={trigger} testID={'recap.card.' + card.name} disabled={covered}
+        {props.recap ? <Control ref={trigger} testID={'recap.card.' + card.name}
           accessibilityRole="button" accessibilityLabel={name} accessibilityHint={hint}
           style={[StyleSheet.absoluteFill, {zIndex: 1}]} onPress={guardNextPress(show)} /> : <Pressable
           accessibilityRole={choose ? 'checkbox' : 'button'}
@@ -341,7 +368,7 @@ export function CardRow(props: Props) {
           accessibilityHint={choose ? undefined : hint}
           accessibilityActions={played && tags ? [...new Set(tags)].map(name => ({name, label: 'Toggle ' + name + ' filter'})) : undefined}
           onAccessibilityAction={played && tags ? ({nativeEvent: {actionName}}) => {
-            if (!covered && tags.includes(actionName)) onTag?.(actionName);
+            if (visit.live && tags.includes(actionName)) onTag?.(actionName);
           } : undefined}
           onPress={activate}
           style={({pressed}) => [StyleSheet.absoluteFill, !!onPress && {bottom:layout.tap}, {zIndex:1}, pressed && {backgroundColor:c.lens}]}>
@@ -361,7 +388,7 @@ export function CardRow(props: Props) {
             onStartShouldSetResponder={() => true}
             style={[s.tagStrip, {left: strip.x - layout.gap, top: strip.y - layout.gap}]}>
             {tags.map((tag, i) => (
-              <PrintedTag key={i} size={strip.height} onPress={() => onTag(tag)} />
+              <PrintedTag key={i} size={strip.height} onPress={() => {if (visit.live) onTag(tag);}} />
             ))}
           </View>
         )}
@@ -370,7 +397,7 @@ export function CardRow(props: Props) {
       {shown && <CardDetails {...props} left={left} onClose={() => setShown(false)} />}
     </LinearGradient>
   );
-}
+}, same);
 
 // Sets `left` when its shortcut opens another screen, so focus stays there.
 export function CardDetails(props: Props & {onClose: () => void; left?: React.RefObject<boolean>}) {
@@ -378,6 +405,7 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
   const {width, height, fontScale} = useWindowDimensions();
   const cardWidth = Math.min(faceLayout.detailWidth, width - 2 * layout.gutter, height * 0.31);
   const {card, selected, warnings, limit, onPress, advice, openingPrice} = props;
+  const shortcut = React.useContext(Shortcut)?.(card.name);
   const {name, info, price, printed, reduced, kind, unavailable, description, condition,
     label, extra, quantity, notes, quote, priceLabel} = useDescription(props);
   const header = React.useRef<React.ComponentRef<typeof View>>(null);
@@ -486,11 +514,11 @@ export function CardDetails(props: Props & {onClose: () => void; left?: React.Re
       header={overflow && <Text style={[type.small, {flex:1}]}>{cue}</Text>}
       footer={close => (
         <View onLayout={e => setActionHeight(e.nativeEvent.layout.height)}>
-          {props.shortcut ? (
-            <Button testID="card.start" label={props.shortcut.label} icon="arrow-forward"
+          {shortcut ? (
+            <Button testID="card.start" label={shortcut.label} icon="arrow-forward"
               onPress={event => close(event, () => {
                 if (props.left) props.left.current = true;
-                props.shortcut?.onPress();
+                shortcut.onPress();
               })} />
           ) : !onPress || unavailable ? (
             <Button label="Done" soft onPress={close} />

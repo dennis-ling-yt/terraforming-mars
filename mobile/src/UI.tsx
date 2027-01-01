@@ -1,12 +1,11 @@
 import React from 'react';
 import {Text, TextInput, View} from './Phone';
-import {ActivityIndicator, Image, Platform, Pressable, StyleSheet, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
+import {ActivityIndicator, Image, Platform, Pressable, StyleSheet, type ViewStyle, Switch, useWindowDimensions, type GestureResponderEvent} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, phoneScale, size, type} from './design';
 import {boardArt} from './boardArt';
 import {isCompact} from './cardGuide';
 import {usePressVisit, useTap} from './gameSwipes';
-import {Covered} from './navigation';
 import {pressGuard, pressTime} from './turnDraft';
 export {c};
 export function useCompact() {
@@ -94,26 +93,33 @@ export function Banner({title, tag}: {title: string; tag: string}) {
     </View>
   );
 }
-type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'style' | 'children'> &
-  Pick<React.ComponentProps<typeof View>, 'style'> & {pressCanceled?: boolean};
+// Whether a control is off. During the first moment of a check it is off but keeps its look, since most checks end at once.
+// In a chain of || a value that can be 'check' goes last, so that a control with another reason to be off looks off.
+export type Off = boolean | 'check';
 
-export const InMenu = React.createContext(false);
+// Shows at once that a check is running, so a touch on a control that only looks ready gets an answer.
+export const ShowCheck = React.createContext<(() => void) | undefined>(undefined);
 
-export function Control({children, style, disabled = false, accessibilityState, onPress, pressCanceled, visit, focusOffset = -2, ...props}: ControlProps & {
+type ControlProps = Omit<React.ComponentProps<typeof Pressable>, 'style' | 'children' | 'disabled'> &
+  Pick<React.ComponentProps<typeof View>, 'style'> & {pressCanceled?: boolean; disabled?: Off};
+
+export function Control({children, style, disabled: off = false, accessibilityState, onPress, pressCanceled, visit, focusOffset = -2, ...props}: ControlProps & {
   children?: React.ReactNode | ((focused: boolean) => React.ReactNode);
   visit?: {live: boolean};
   focusOffset?: number;
 }) {
-  const current = usePressVisit(undefined, React.useContext(Covered) || disabled);
+  const disabled = !!off;
+  const checking = off === 'check';
+  const showCheck = checking ? React.use(ShowCheck) : undefined;
+  const current = usePressVisit(undefined, disabled, !!visit);
   const press = useTap(onPress);
   const [focused, setFocused] = React.useState(false);
-  const menu = React.useContext(InMenu);
-  const selected = accessibilityState?.checked ?? props['aria-checked'] ?? accessibilityState?.selected;
   const link = Platform.OS === 'web' && props.accessibilityRole === 'link';
   return <Pressable
     aria-checked={accessibilityState?.checked} aria-selected={accessibilityState?.selected}
     aria-busy={accessibilityState?.busy} aria-expanded={accessibilityState?.expanded}
-    {...props} disabled={disabled} onPress={press && (event => {
+    {...props} {...checking && {[Platform.OS === 'web' ? 'onPointerDown' : 'onTouchStart']: showCheck}}
+    disabled={disabled} onPress={press && (event => {
       if (current.live && (!visit || visit.live)) press(event);
     })}
     onKeyDown={link ? event => {
@@ -129,10 +135,11 @@ export function Control({children, style, disabled = false, accessibilityState, 
     accessibilityState={{...accessibilityState, disabled}}
     style={({pressed}) => [
       {minHeight: layout.tap, minWidth: layout.tap},
-      !menu && selected !== undefined && props.accessibilityRole !== 'tab' &&
-        {borderBottomWidth: 2, borderBottomColor: selected === true ? c.cyan : 'transparent'},
-      disabled && {opacity: 0.7},
+      disabled && !checking && {opacity: 0.7},
       style,
+
+      // A web control that is off lets touches on its padding through to what is behind it.
+      checking && {pointerEvents: 'auto'},
       focused && !disabled && {outlineWidth: 2, outlineColor: c.white, outlineOffset: focusOffset},
       pressed && !disabled && !pressCanceled && {opacity: 0.65},
     ]}>
@@ -153,12 +160,14 @@ export function Button({
   onKeyDown,
   onKeyUp,
   onPress,
+  visit,
   scaled = false,
   move = false,
   soft = false,
   busy = false,
   disabled = false,
 }: {
+  visit?: {live: boolean};
   label: string;
   testID?: string;
   pressCanceled?: boolean;
@@ -175,13 +184,13 @@ export function Button({
   move?: boolean;
   soft?: boolean;
   busy?: boolean;
-  disabled?: boolean;
+  disabled?: Off;
 }) {
   const scale = phoneScale(useWindowDimensions().width);
-  const color = disabled || busy ? c.muted : soft ? c.white : c.ink;
-  const backgroundColor = disabled || busy ? c.raised : soft ? c.line : c.cyan;
+  const color = disabled === true || busy ? c.muted : soft ? c.white : c.ink;
+  const backgroundColor = disabled === true || busy ? c.raised : soft ? c.line : c.cyan;
   return (
-    <Control
+    <Control visit={visit}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       pressCanceled={pressCanceled}
@@ -220,13 +229,15 @@ export function Tool({
   onPressIn,
   onPress,
   disabled,
+  style,
 }: {
   testID?: string;
   label: string;
   icon: Icon;
+  style?: ViewStyle;
   onPressIn?: (event: GestureResponderEvent) => void;
   onPress: (event: GestureResponderEvent) => void;
-  disabled?: boolean;
+  disabled?: Off;
 }) {
   const scale = phoneScale(useWindowDimensions().width);
   return (
@@ -237,9 +248,9 @@ export function Tool({
       disabled={disabled}
       onPressIn={onPressIn}
       onPress={onPress}
-      style={[s.icon, {width: layout.tap, height: layout.tap, opacity: 1}]}
+      style={[s.icon, {width: layout.tap, height: layout.tap, opacity: 1}, style]}
     >
-      <Ionicons size={24 * scale} allowFontScaling={false} name={icon} color={disabled ? c.muted : c.white} />
+      <Ionicons size={24 * scale} allowFontScaling={false} name={icon} color={disabled === true ? c.muted : c.white} />
     </Control>
   );
 }
@@ -274,12 +285,14 @@ export function Field({label, trailing, ...props}: React.ComponentProps<typeof T
 }
 export function Toggle({
   title,
+  label = title,
   detail,
   value,
   disabled,
   onChange,
 }: {
   title: string;
+  label?: string;
   detail?: string;
   value: boolean;
   disabled?: boolean;
@@ -292,8 +305,11 @@ export function Toggle({
         {detail && <Text style={s.muted}>{detail}</Text>}
       </View>
       <Switch
-        accessibilityLabel={title}
+        accessibilityLabel={label}
         accessibilityState={{disabled}}
+
+        // iOS fades a disabled switch itself.
+        style={Platform.OS === 'web' && disabled && {opacity: 0.5}}
         value={value}
         disabled={disabled}
         trackColor={{true: c.switchOn, false: c.switchOff}}
@@ -318,8 +334,8 @@ export function Revision({label, style, children, onPress, visit, ...props}: Con
       style={[s.row, {paddingVertical: 7, gap: 5, paddingHorizontal: 10,
         justifyContent: 'center', flexShrink: 1}, style]}>
       {children}
-      <Ionicons accessible={false} name={icon} size={17} color={props.disabled ? c.muted : c.revision} />
-      <Text style={{fontSize: size.small, fontWeight: '600', color: props.disabled ? c.muted : c.revision, flexShrink: 1}}>{label}</Text>
+      <Ionicons accessible={false} name={icon} size={17} color={props.disabled === true ? c.muted : c.revision} />
+      <Text style={{fontSize: size.small, fontWeight: '600', color: props.disabled === true ? c.muted : c.revision, flexShrink: 1}}>{label}</Text>
     </Control>
   );
 }

@@ -251,7 +251,7 @@ test('a removable Board tag and the active sort button have no underline', async
   assert.equal(native(id('filters.sort')).style.borderBottomWidth, undefined);
   const [space] = await targets(id('cards.played'), 'Asteroid');
   await tap(space);
-  assert.equal(native(id('filters.tag.space')).style.borderBottomWidth, 0);
+  assert.equal(native(id('filters.tag.space')).style.borderBottomWidth, undefined);
   await tap('filters.tag.space');
   assert.equal(state(id('filters.tag.space')).selected, false);
 });

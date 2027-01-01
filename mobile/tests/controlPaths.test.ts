@@ -4,12 +4,15 @@ import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
+import {localDate} from '../src/localDate.ts';
 import type {Home} from '../src/client.ts';
 import type {PlayerView, Prompt} from '../src/game.ts';
 
 const {Platform, StyleSheet} = await import('react-native');
 const storage = new Map<string, string>();
-Object.assign(globalThis, {storage, require(name: string) {
+const phone = {foreground: new Set<(state: string) => void>(), revoke: () => {}};
+Object.assign(process.env, {EXPO_PUBLIC_TABLE_URL: 'https://table.example.invalid', EXPO_PUBLIC_MARS_BETA: '1'});
+Object.assign(globalThis, {storage, phone, require(name: string) {
   if (name === 'expo') return {requireOptionalNativeModule: (key: string) => key === 'ExpoGlassEffect'};
   if (name !== 'expo-glass-effect') return name;
   return {
@@ -22,20 +25,29 @@ Object.assign(StyleSheet, {flatten: (style: object) => Object.assign({}, ...[sty
 const modules: Record<string, string> = {
   'react-native': `
     export const Linking = {}, Clipboard = {}, KeyboardAvoidingView = p => p.children;
-    export const AppState = {currentState: 'active', addEventListener: () => ({remove() {}})};
+    export const AppState = {currentState: 'active', addEventListener(_, fn) {
+      phone.foreground.add(fn);
+      return {remove: () => phone.foreground.delete(fn)};
+    }};
   `,
   'react-native-safe-area-context': 'export const SafeAreaProvider = p => p.children, SafeAreaView = SafeAreaProvider',
-  'expo': 'export const uuid = {namespace: {}, v5: () => "local"}',
+  'expo': 'export const uuid = {namespace: {}, v5: () => "local", v4: () => crypto.randomUUID()}',
   'expo-status-bar': 'export const StatusBar = () => null',
   'expo-font': 'export const useFonts = () => [true]',
   'expo-secure-store': `
     export const getItemAsync = async key => storage.get(key) ?? null,
-      setItemAsync = async (key, value) => storage.set(key, value), deleteItemAsync = async key => storage.delete(key);
+      setItemAsync = async (key, value) => storage.set(key, value), deleteItemAsync = async key => {
+        if (storage.has('locked')) throw Error('Locked');
+        storage.delete(key);
+      };
   `,
   './client': `export * from '${new URL('../src/client.ts', import.meta.url).href}'; export const beta = true;`,
   './alerts': `
-    export const permissionDenied = async () => false, authorizedDevice = async () => null,
-      register = async () => {}, listen = () => () => {}, watchDevice = () => () => {};
+    export const permissionDenied = async () => storage.has('denied'), authorizedDevice = async () => storage.has('denied') ? null : {token: 'test'},
+      register = async () => {}, listen = () => () => {}, watchDevice = update => {
+        phone.revoke = () => update(null);
+        return () => {};
+      };
   `,
 };
 const hooks = registerHooks({
@@ -50,7 +62,7 @@ const {default: App} = await import('../src/App.tsx');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {default: Activity} = await import('../src/Activity.tsx');
 const {Payment, MoveActions} = await import('../src/PlayForm.tsx');
-const {endpoint} = await import('../src/client.ts');
+const {endpoint, previousAlerts, remember} = await import('../src/client.ts');
 
 const game = {title: 'Valley', id: 'one', host: 'sol', joined: true, turn: true, muted: false, names: []};
 const home: Home = {
@@ -66,7 +78,7 @@ const state = (node: Element) => prop(node, 'accessibilityState');
 
 async function app(t: TestContext, initial?: Home, read?: () => PlayerView) {
   storage.clear();
-  if (initial) storage.set('mars.table.session.v1', 'local');
+  if (initial) await remember('local');
   const unexpected: string[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string) => {
     const path = new URL(url).pathname;
@@ -219,7 +231,8 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.ok(state(label('No draft')).checked && !state(label('Regular draft')).checked);
     assert.match(text(), /Draw your own projects.*5 players · No draft/);
     assert.ok(!get('[data-tint]'));
-    assert.equal(native(button('leo')).style.borderBottomColor, c.cyan);
+    assert.equal(native(button('leo')).style.borderBottomWidth, undefined);
+    assert.ok(button('leo').querySelector('[data-icon="checkmark-circle"]'));
     await tap(label('Remove open seat'));
     assert.match(text(), /4 players · No draft/);
   });
@@ -287,7 +300,10 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     assert.ok(!lost.querySelector('[data-tint]'));
     await tap(lost);
     assert.ok(id('settings.heading'));
-    assert.equal(native(id('reminder.12')).style.borderBottomColor, c.cyan);
+    assert.equal(native(id('reminder.12')).style.borderBottomWidth, undefined);
+    for (const n of [0, 12]) {
+      assert.equal(native(id('reminder.' + n).firstElementChild as HTMLElement).style.color, n ? c.cyan : c.muted);
+    }
     await tap(alert);
     assert.equal(get('[data-role="alert"]').getAttribute('aria-label'), 'Game unavailable');
   });
@@ -300,9 +316,9 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
       onPreview: () => assert.fail(), onSubmit: () => assert.fail(),
     }));
     flat(get('[aria-label="Updates delayed. Retry"]'), id('turn.submit'));
-    controls(id('recap.toggle'), id('recap.all'), get('[data-role="link"]'), id('part.0'), id('part.1'));
-    await tap('recap.toggle');
     assert.ok(!id('recap.all'));
+    await tap('recap.toggle');
+    controls(id('recap.toggle'), id('recap.all'), get('[data-role="link"]'), id('part.0'), id('part.1'));
     await tap('tab.2');
     for (const key of ['filters.search', 'filters.sort']) {
       const tool = id(key);
@@ -374,7 +390,8 @@ test('History exposes separate inline links for an action and its result without
   assert.ok(!get('[aria-label="sol · Action"]'));
   assert.ok(!get('[data-id="history.entry"] [data-role="button"]'));
   const history = text(get('[data-id="history.entries"]'));
-  assert.match(history, /Gained 2 steel.*Paid 4 M€/);
+  assert.match(history, /Gained\+2.*Paid 4 M€/);
+  assert.ok(get('[aria-label="+2 steel"]'));
   assert.doesNotMatch(history, /Action|2 actions/);
   await tap(card);
   assert.ok(get('aside'));
@@ -415,18 +432,146 @@ test('a changed opening notice dismisses without acting on the deal underneath',
   assert.ok(!get('[aria-label^="Opening choices changed"]') && state(id('turn.submit')).disabled);
 });
 
-test('unavailable turn alerts are disabled for touch and accessibility without guessing the build', async t => {
-  const {tap, text, label} = await app(t, {...home, pilot: false, beta: false});
-  await tap(label('Settings'));
-  const toggle = label('Turn notifications');
-  assert.equal(prop(toggle, 'disabled'), true);
-  assert.equal(state(toggle)?.disabled, true);
-  assert.match(text(), /Turn notifications are unavailable/);
-  assert.doesNotMatch(text(), /local build/);
+for (const [cause, pushAvailable, reason] of [
+  ['the server cannot send', false, /The game server can’t send notifications right now/],
+  ['iPhone Settings forbid them', true, /turned off for Terraformars in iPhone Settings.*Open iPhone Settings/],
+] as const) {
+  test('turn notifications are off and say why when ' + cause, async t => {
+    const {tap, text, label, render} = await app(t, {...home, pilot: false, beta: false, enabled: true, pushAvailable});
+    if (pushAvailable) {
+      await render(null);
+      storage.set('denied', 'yes');
+      await render(h(App));
+    }
+    await tap(label('Settings'));
+    const toggle = label('Turn notifications');
+    assert.equal(prop(toggle, 'value'), false);
+    assert.equal(prop(toggle, 'disabled'), true);
+    assert.equal(state(toggle)?.disabled, true);
+    assert.match(text(), reason);
+    assert.doesNotMatch(text(), /Notify me when/);
+  });
+}
+
+for (const [ended, restart] of [['opt-out', true], ['opt-out', false], ['device', true], ['device', false], ['lobby', false]] as const) {
+  const optOut = ended === 'opt-out';
+  test('allowing notifications again ' + (optOut ? 'respects an opt-out' : 'brings back the choice the ' + ended + ' reply ended') +
+      (restart ? ' after a restart' : ''), async t => {
+    storage.clear();
+    await remember('local');
+    let enabled = true;
+    let hold: Promise<void> | undefined;
+    const devices: unknown[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: string, {body}: {body: string}) => {
+      if (new URL(url).pathname === '/device') {
+        const {device} = JSON.parse(body);
+        devices.push(device);
+        enabled = !!device;
+        await hold;
+      }
+      return Response.json({...home, pilot: false, beta: true, pushAvailable: true, enabled});
+    });
+    const {render, get, tap, text} = await draw(t, h(App));
+    const toggle = () => get('[aria-label="Turn notifications"]');
+    const foreground = () => act(async () => {
+      phone.foreground.forEach(fn => fn('active'));
+      await new Promise(setImmediate);
+    });
+    await tap(get('[aria-label="Settings"]'));
+    if (optOut) await act(() => prop(toggle(), 'onValueChange')(false));
+    storage.set('denied', 'yes');
+    if (!optOut) {
+      // The lobby can say the registration is gone before the reply that removed it.
+      let reply = () => {};
+      if (ended === 'lobby') hold = new Promise(resolve => { reply = resolve; });
+      await act(async () => { void phone.revoke(); });
+      if (ended === 'lobby') {
+        await tap(get('[aria-label="Refresh"]'));
+        await act(reply);
+      }
+    }
+    await foreground();
+    assert.equal(prop(toggle(), 'value'), false);
+    assert.equal(prop(toggle(), 'disabled'), true);
+    assert.deepEqual(devices, [null]);
+
+    // iOS can close the app while the player is in Settings.
+    if (restart) {
+      await render(null);
+      await render(h(App));
+      await tap(get('[aria-label="Settings"]'));
+      assert.deepEqual(devices, [null]);
+    }
+    storage.delete('denied');
+    await foreground();
+    assert.equal(prop(toggle(), 'disabled'), false);
+    assert.equal(prop(toggle(), 'value'), !optOut);
+    assert.deepEqual(devices, optOut ? [null] : [null, {token: 'test'}]);
+    assert.match(text(), /Notify me when I need to make a choice/);
+  });
+}
+
+test('an opt-out is remembered when the saved name cannot be deleted', async t => {
+  storage.clear();
+  await remember('local');
+  let enabled = true;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (new URL(url).pathname === '/device') enabled = false;
+    return Response.json({...home, pilot: false, beta: true, pushAvailable: true, enabled});
+  });
+  const {get, tap} = await draw(t, h(App));
+  await tap(get('[aria-label="Settings"]'));
+  const saved = () => [...storage].find(([key]) => key.includes('.alerts.'))?.[1];
+  assert.equal(saved(), 'sol');
+  storage.set('locked', 'yes');
+  await act(() => prop(get('[aria-label="Turn notifications"]'), 'onValueChange')(false));
+  assert.equal(saved(), '');
+
+  // The next save works again.
+  storage.delete('locked');
+  await previousAlerts.remember(null);
+});
+
+test('a choice about notifications reaches the service after the registration already on its way', async t => {
+  storage.clear();
+  await remember('local');
+  await previousAlerts.remember('sol');
+  let enabled = false;
+  let release = () => {};
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  const asked: boolean[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, {body}: {body: string}) => {
+    if (new URL(url).pathname === '/device') {
+      const on = 'token' in (JSON.parse(body).device ?? {});
+      asked.push(on);
+      if (asked.length === 1) await hold;
+      enabled = on;
+    }
+    return Response.json({...home, pilot: false, beta: true, pushAvailable: true, enabled});
+  });
+  const {get, tap} = await draw(t, h(App));
+  await tap(get('[aria-label="Settings"]'));
+  const toggle = () => get('[aria-label="Turn notifications"]');
+  assert.deepEqual(asked, [true]);
+  let done: Promise<void> | undefined;
+  await act(async () => {
+    done = prop(toggle(), 'onValueChange')(true);
+    await new Promise(setImmediate);
+  });
+  assert.deepEqual(asked, [true]);
+  await act(async () => {
+    release();
+    await done;
+  });
+  assert.equal(asked.length, 2);
+  await act(() => prop(toggle(), 'onValueChange')(false));
+  assert.equal(asked.length, 3);
+  assert.ok(!asked[2] && !enabled);
+  assert.equal(prop(toggle(), 'value'), false);
 });
 
 test('the empty lobby card and New game both open setup after reconnect', async t => {
-  storage.set('mars.table.session.v1', 'local');
+  await remember('local');
   let offline = true;
   t.mock.method(globalThis, 'fetch', async () => offline ? Response.error() : Response.json({...home, games: [], pending: []}));
   const {get, tap, text, id, main} = await draw(t, h(App));
@@ -448,20 +593,19 @@ test('the empty lobby card and New game both open setup after reconnect', async 
   assert.ok(id('table.invite'));
 });
 
-test('mute switches identify automatic games like My games and name pending invitations', async t => {
-  const games = ['Mars 112233', 'Mars AABBCC', 'Mars 445566'].map((title, i) => ({
-    ...game, id: String(i), automatic: true, title, createdAt: 1234567890000,
-    names: [{name: 'sol', joined: 1}, {name: 'lea', joined: i < 2 ? 1 : 0}],
+test('Mute a game names the players, then the start, and speaks both', async t => {
+  const games = [0, 1].map(i => ({
+    ...game, id: String(i), automatic: true, title: 'Mars 11223' + i, createdAt: new Date(2026, 11, 28 + i, 9).getTime(), muted: i === 1,
+    names: ['sol', 'lea', 'kai'].map(name => ({name, joined: 1})),
   }));
-  const {tap, text, label, main} = await app(t, {...home, games, automaticTitles: true, pending: []});
-  const titles = Array.from(main.querySelectorAll('[data-id="lobby.open"]'), row =>
-    row.getAttribute('aria-label')!.slice(5).split(', Your move')[0]);
-  assert.equal(titles.length, 3);
-  assert.equal(new Set(titles).size, 3);
+  const {tap, text, label, main} = await app(t, {...home, games: [...games, game], automaticTitles: true, pending: []});
   await tap(label('Settings'));
-  for (const title of titles) assert.ok(text().includes('Mute ' + title));
-  assert.doesNotMatch(text(), /Mars 112233|Mars AABBCC/);
-  assert.match(text(), /Mars 445566/);
+  assert.match(text(), /Mute a game.*lea, kaiStarted .*lea, kaiStarted /);
+  assert.doesNotMatch(text(), /Mute lea|Mars 11223/);
+  for (const {createdAt, muted} of games)
+    assert.equal(prop(label('Mute the game with lea, kai, started ' + localDate(createdAt)), 'value'), muted);
+  assert.ok(label('Mute Valley'));
+  assert.equal(main.querySelectorAll('[aria-label^="Mute "]').length, 3);
 });
 
 test('the first game button describes the available ways to play', async t => {
@@ -476,7 +620,7 @@ test('same-minute games in different sections have distinct mute switches', asyn
   }));
   const {tap, label, main} = await app(t, {...home, games, pending: [], automaticTitles: true});
   await tap(label('Settings'));
-  const switches = Array.from(main.querySelectorAll('[aria-label^="Mute lea"]'), el => el.getAttribute('aria-label'));
+  const switches = Array.from(main.querySelectorAll('[aria-label^="Mute the game with lea"]'), el => el.getAttribute('aria-label'));
   assert.equal(switches.length, 2);
   assert.equal(new Set(switches).size, 2);
   assert.match(switches.join(' '), /Your move/);
@@ -523,4 +667,69 @@ test('computer difficulty shows the checked choice in bright text alone', async 
     assert.equal(native(button).style.borderBottomWidth, undefined);
     assert.equal(native(button.firstElementChild!).style.color, level === 'Hard' ? c.cyan : c.muted);
   }
+});
+
+async function newGame(t: TestContext, homes: Home[]) {
+  storage.clear();
+  await remember('local');
+  const sent: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: {body: string}) => {
+    if (new URL(url).pathname === '/home') return Response.json(homes.length > 1 ? homes.shift() : homes[0]);
+    sent.push(JSON.parse(init.body));
+    return Response.json({id: 'new'});
+  });
+  const ui = await draw(t, h(App));
+  const label = (text: string) => ui.get('[aria-label="' + text + '"]');
+  await ui.tap('lobby.create');
+  await ui.tap('table.computer');
+  return {
+    ...ui, label, sent,
+    turn: (on: boolean) => act(() => prop(label('Fast mode'), 'onValueChange')(on)),
+    create: async () => {
+      await ui.tap('table.invite');
+      for (let i = 0; i < 20; i++) await act(async () => {});
+    },
+  };
+}
+
+for (const on of [false, true]) {
+  test('New game has a Fast mode switch that starts off and sends only a choice, on ' + on, async t => {
+    const {label, text, turn, create, sent} = await newGame(t, [{...home, supportsFastMode: true}]);
+    const row = (name: string) => label(name).parentElement!;
+    assert.equal(prop(label('Fast mode'), 'value'), false);
+    assert.equal(row('Fast mode').parentElement!.parentElement, row('Show other players’ VP').parentElement);
+    assert.match(text(), /Fast modeTake two actions every turn, or pass for the generation\./);
+    if (on) await turn(true);
+    assert.equal(/Only your VP visible · Fast mode/.test(text()), on);
+    await create();
+    assert.deepEqual(sent.map(body => body.fastMode), [on ? true : undefined]);
+  });
+}
+
+test('Fast mode cannot be sent to a service without it, and the switch stays until it is off', async t => {
+  const {label, text, turn, create, sent} = await newGame(t, [{...home, supportsFastMode: true}, home]);
+  await turn(true);
+  await create();
+  assert.equal(sent.length, 0);
+  assert.match(text(), /Fast mode is unavailable\. Review the options\./);
+  assert.equal(prop(label('Fast mode'), 'value'), true);
+  await turn(false);
+  assert.ok(!label('Fast mode'));
+  await create();
+  assert.deepEqual(sent.map(body => body.fastMode), [undefined]);
+});
+
+test('an open lobby learns that the service has Fast mode', async t => {
+  await remember('local');
+  let homes = 0;
+  let changes = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (new URL(url).pathname === '/home') return Response.json({...home, marker: String(homes), supportsFastMode: homes++ > 0});
+    return changes++ ? new Promise<Response>(() => {}) : Response.json({changed: true});
+  });
+  const {get, tap} = await draw(t, h(App));
+  for (let i = 0; i < 20; i++) await act(async () => {});
+  assert.equal(homes, 2);
+  await tap('lobby.create');
+  assert.ok(get('[aria-label="Fast mode"]'));
 });

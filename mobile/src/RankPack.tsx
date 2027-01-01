@@ -1,48 +1,47 @@
 import React, {useRef, useState} from 'react';
 import {Text, View} from './Phone';
-import {AccessibilityInfo, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {AccessibilityInfo, LayoutAnimation, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
 import {CardHintLine} from './CardHintLine';
-import {CardDetails, InspectCard, ProjectAdvice, cardPrice, credits, useDetailFocus, useSheet} from './CardRow';
+import {CardDetails, InspectCard, cardPrice, credits, useAdviceChecked, useDetailFocus, useSheet} from './CardRow';
 import {CardFace} from './CardFace';
 import {boardResult} from './cardAdvice';
 import {cardEffect} from './effects';
 import {c, faceLayout, layout, phoneScale, plate, size, type} from './design';
 import type {Card, InputResponse, Prompt} from './game';
-import {keepTouch, usePressVisit, useTap, useTurnPress} from './gameSwipes';
-import {Covered, preference} from './navigation';
+import {keepTouch, usePressVisit, useTurnPress} from './gameSwipes';
+import {useCovered} from './cover';
+import {preference} from './navigation';
 import {cardGrid} from './presentation';
 import {guardNextPress, pressGuard, pressTime, validRanking} from './turnDraft';
-import {Button, Revision} from './UI';
+import {Button, Control, type Off, Revision} from './UI';
 
 function RankCard({card, rank, swap, grid, busy, pick, visit}: {
   visit: ReturnType<typeof usePressVisit>;
-  card: Card; rank: number; swap: boolean; grid: ReturnType<typeof cardGrid>; busy: boolean; pick: () => void;
+  card: Card; rank: number; swap: boolean; grid: ReturnType<typeof cardGrid>; busy: Off; pick: () => void;
 }) {
   const [open, setOpen] = useSheet(card.name);
   const trigger = useDetailFocus(open);
-  const choose = useTap(guardNextPress(pick, visit));
   const scale = phoneScale(useWindowDimensions().width);
   const {width, measurements} = grid;
   const {info, printed, quote} = cardPrice(card, card.comparison ?? card.calculatedCost);
   const price = quote ?? printed;
   const reduced = quote !== undefined && printed !== undefined && quote < printed;
   const effect = cardEffect(card.name);
-  const result = boardResult(card, !!React.useContext(ProjectAdvice));
+  const result = boardResult(card, useAdviceChecked());
   const label = [card.name, rank && 'Rank ' + rank, price !== undefined && credits(price),
     reduced && 'Reduced from ' + credits(printed), ...info.tags, info.requirements, effect, result?.compact].filter(Boolean).join(', ');
   const badge = 30 * scale;
   return (
     <View style={{width}}>
       <LinearGradient colors={plate.body} style={[s.tile, !!rank && {borderColor: c.selectedCard}, swap && {borderColor: c.warning}]}>
-        <Pressable testID={'rank.' + card.name} accessibilityRole="button" accessibilityLabel={label}
-          accessibilityState={{selected: !!rank, disabled: busy}} disabled={busy} onPress={choose}
-          style={({pressed}) => pressed && {opacity: 0.75}}>
+        <Control testID={'rank.' + card.name} accessibilityRole="button" accessibilityLabel={label}
+          accessibilityState={{selected: !!rank}} disabled={busy} onPress={guardNextPress(pick, visit)} style={{opacity: 1}}>
           <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <CardFace info={info} name={card.name} cost={price} reduced={reduced} effect={effect} form="column" width={width} measurements={measurements} />
             <CardHintLine width={width} picker result={card.facts?.result} preview={result} />
           </View>
-        </Pressable>
+        </Control>
         <InspectCard card={card} trigger={trigger} show={() => setOpen(true)} />
       </LinearGradient>
       {!!rank && <View pointerEvents="none" style={[s.badge, {top: -badge * 0.7, width: badge, height: badge, borderRadius: badge / 2},
@@ -56,7 +55,7 @@ function RankCard({card, rank, swap, grid, busy, pick, visit}: {
 
 export function RankPack({prompt, order: saved, change, submit, busy, sending, clearance, refresh, active, notice, resultLine, recap}: {
   prompt: Prompt; order: string[]; change: (cards: string[]) => void;
-  submit: (input: InputResponse, title: string) => void; busy: boolean; sending?: boolean; clearance: number;
+  submit: (input: InputResponse, title: string) => void; busy: Off; sending?: boolean; clearance: number;
   refresh?: Partial<React.ComponentProps<typeof ScrollView>>;
   active: boolean; notice?: React.ReactNode; resultLine?: React.ReactNode; recap?: React.ReactNode;
 }) {
@@ -91,7 +90,7 @@ export function RankPack({prompt, order: saved, change, submit, busy, sending, c
     setSwap(undefined);
     change(next);
   }
-  const inactive = React.useContext(Covered) || busy || !active;
+  const inactive = useCovered() || !active || busy;
   const visit = usePressVisit(JSON.stringify([order, swap]), inactive);
   function pick(name: string) {
     if (!visit.live) return;
@@ -132,7 +131,7 @@ export function RankPack({prompt, order: saved, change, submit, busy, sending, c
             <Text style={type.strong}>Pack {index + 1} of {total}</Text>
             <Text style={type.small}>{order.length} of {cards.length} ranked</Text>
           </View>
-          <Revision visit={visit} testID="ranking.undo" label={correction} disabled={inactive || (!swap && !undo.length && !order.length)}
+          <Revision visit={visit} testID="ranking.undo" label={correction} disabled={!swap && !undo.length && !order.length || inactive}
             onPress={() => {
               if (swap) return setSwap(undefined);
               update(undo.at(-1) ?? order.slice(0, -1));

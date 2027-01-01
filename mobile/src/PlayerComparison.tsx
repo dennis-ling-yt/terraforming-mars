@@ -1,12 +1,13 @@
 import React, {useState} from 'react';
 import {Text, View} from './Phone';
-import {StyleSheet, useWindowDimensions, type Pressable} from 'react-native';
+import {StyleSheet, useWindowDimensions, type LayoutRectangle, type Pressable} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {c, layout, phoneScale, resources, size, tags, type} from './design';
-import {boardKey, boardSeat, seatNumber, viewerSeat, type PlayerView, type PublicPlayer, type Units} from './game';
+import {contentWidth} from './presentation';
+import {boardKey, boardSeat, turnPosition, viewerSeat, type PlayerView, type PublicPlayer, type Units} from './game';
 import {BoardIcon} from './GameIcon';
 import {Control} from './UI';
-import {Dropdown, type Anchor} from './FilterSheet';
+import {Dropdown} from './FilterSheet';
 import {guardNextPress} from './turnDraft';
 import {useDetailFocus, useSheet} from './CardRow';
 import {cardInfo} from './cards';
@@ -14,50 +15,38 @@ import {playerState} from './standings';
 import {keepTouch, usePressVisit} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
 import {ResourceCell, resourceCellWidth} from './ResourceCell';
-import {shortName} from './shortName';
-import {Covered} from './navigation';
+import {fitNames} from './shortName';
 import {opponentName, orderDiameter, rosterPoints, SeatMark, seatName, stripSpacing} from './Players';
 
 function seatLabel(view: PlayerView, seat: PublicPlayer) {
-  const number = seatNumber(seat.color);
-  const name = viewerSeat(view, seat) ? seatName(seat) + ' (you)' : opponentName(seat);
-  return number ? name + ', Seat ' + number : name;
+  return viewerSeat(view, seat) ? seatName(seat) + ' (you)' : opponentName(seat);
 }
 
 export function PlayerSwitcher({view, player, select}: {
   view: PlayerView; player?: PublicPlayer; select: (player?: PublicPlayer) => void;
 }) {
   const {width, fontScale} = useWindowDimensions();
-  const covered = React.useContext(Covered);
-  const visit = usePressVisit(view, covered);
-  const name = (p: PublicPlayer) => viewerSeat(view, p) ? 'You' : opponentName(p);
-
-  // Reserve the All button and gaps before measuring the player labels.
-  const room = Math.min(layout.maxWidth, width) - 2 * layout.gutter - layout.tap - view.players.length;
-  const available = room / Math.max(1, view.players.length);
-  const [widths, setWidths] = useState<Record<string, number>>({});
-  const key = (seat: PublicPlayer) => width + ':' + fontScale + ':' + name(seat);
+  const visit = usePressVisit(view);
+  const count = view.players.length;
   const scale = phoneScale(width);
   const label = [all.label, {fontSize: size.body}];
   const paddingVertical = stripSpacing(width, fontScale).inset;
 
+  // Leave room for the All button, the gaps, and the number beside each name.
   const textScale = scale * fontScale;
-  const identityWidth = orderDiameter * textScale + 4;
-  const fits = (p: PublicPlayer) => {
-    const textWidth = widths[key(p)] ?? name(p).length * size.body * textScale * 0.55;
-    return available >= Math.max(layout.tap, identityWidth + Math.ceil(textWidth));
-  };
+  const available = (contentWidth(width) - layout.tap - count) / Math.max(1, count);
+  const room = (available - orderDiameter * textScale - 4) / (size.body * textScale);
+  const full = fitNames(view, Infinity);
+  const names = fitNames(view, room);
 
   // Up to four players share the strip with shortened names while a few letters of each still show.
-  const chars = (available - identityWidth) / (size.body * textScale * 0.62);
-  const shorten = view.players.length <= 4 && chars >= 4;
-
   // Below 375 pt the resource arrow leaves less than 44 pt clear on a crowded player button.
-  const menu = (width < 375 && view.players.length >= 4) || (!shorten && !view.players.every(fits));
+  const menu = available < layout.tap || (width < 375 && count >= 4) || names.some((name, i) => name !== full[i] &&
+    (count > 4 || Array.from(name.replace('…', '')).length < 4));
 
-  // A resize moves the menu button, so it closes a list placed below the old position.
-  const [open, show] = useSheet(width + ':' + (player ? boardKey(player) : ''));
-  const [anchor, setAnchor] = useState<Anchor>({x: 0, y: 0, width: 0, height: 0});
+  // A resize or another text size moves the menu button, so it closes a list placed below the old position.
+  const [open, show] = useSheet(width + ':' + fontScale + ':' + (player ? boardKey(player) : ''));
+  const [anchor, setAnchor] = useState<LayoutRectangle>({x: 0, y: 0, width: 0, height: 0});
   const trigger = useDetailFocus(open);
   const first = React.useRef<React.ComponentRef<typeof Pressable>>(null);
   const openMenu = () => trigger.current?.measureInWindow((x, y, width, height) => {
@@ -71,14 +60,13 @@ export function PlayerSwitcher({view, player, select}: {
     passed(seat) && 'Passed'].filter(Boolean).join(', ');
   function identity(seat: PublicPlayer, picker = false) {
     const done = passed(seat);
-    const title = menu || fits(seat) ? name(seat) : shortName(view, seat, chars);
     return <>
       <SeatMark seat={seat} passed={done} index={position(seat)} scale={textScale}
         testID={(picker ? 'picker.ring.' : 'players.ring.') + seat.color} />
       <View style={picker ? all.pickerName : all.tabName}>
-        <Text numberOfLines={menu ? undefined : 1} ellipsizeMode="middle"
+        <Text numberOfLines={menu ? undefined : 1}
           style={[picker ? [all.name, {fontSize: size.body}] : label, !picker && seat === player && all.current, done && {opacity: 0.76}]}>
-          {picker && viewerSeat(view, seat) ? seatName(seat) + ' (you)' : title}
+          {picker && viewerSeat(view, seat) ? seatName(seat) + ' (you)' : (menu ? full : names)[position(seat)]}
         </Text>
       </View>
     </>;
@@ -87,29 +75,19 @@ export function PlayerSwitcher({view, player, select}: {
     const active = seat === player;
     const unique = !seat || boardSeat(view, boardKey(seat));
     return (
-      <Control key={seat ? unique ? boardKey(seat) : index : 'all'} disabled={covered || !unique} testID={seat ? 'players.switch.' + seat.color : 'players.all'}
+      <Control key={seat ? unique ? boardKey(seat) : index : 'all'} disabled={!unique} testID={seat ? 'players.switch.' + seat.color : 'players.all'}
         accessibilityRole="tab" accessibilityLabel={seat ? describe(seat) : 'All players'}
         accessibilityState={{selected: active}} onPress={guardNextPress(() => select(seat), visit)}
-        style={[all.tab, {paddingVertical}, !seat && all.allButton]}>
+        style={[all.tab, !seat && (menu ? {flexGrow: 0} : all.allButton), {paddingVertical}]}>
         {seat ? identity(seat) : <Text style={[label, active && all.current]}>All</Text>}
       </Control>
     );
   }
   return (
     <View style={all.rail} testID="players.switcher" onTouchStart={keepTouch}>
-      <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={all.measure}>
-        {view.players.map((p, i) => (
-          <Text key={key(p) + i} testID={'players.measure.' + p.name} numberOfLines={1} style={[label, {flexShrink: 0}]}
-            onLayout={e => {
-              const measured = e.nativeEvent.layout.width;
-              if (measured > 0) setWidths(old => old[key(p)] === measured ? old : {...old, [key(p)]: measured});
-            }}>{name(p)}</Text>
-        ))}
-      </View>
       {tab()}
       {!menu ? view.players.map(tab) : (
-        <Control testID="players.menu" disabled={covered} ref={trigger} accessibilityRole="button"
+        <Control testID="players.menu" ref={trigger} accessibilityRole="button"
           accessibilityState={{expanded: open}} onPress={guardNextPress(openMenu, visit)}
           accessibilityLabel={player ? 'Choose a player, ' + describe(player) : 'Choose a player'}
           style={[all.tab, all.menu, {paddingVertical}]}>
@@ -185,10 +163,9 @@ function discounts(player: PublicPlayer) {
   return amounts;
 }
 
-export function AllPlayers({view, select, browsing}: {
+export const AllPlayers = React.memo(function AllPlayers({view, select, browsing}: {
   view: PlayerView; select: (player: PublicPlayer) => void; browsing?: {comparison?: ComparisonState};
 }) {
-  const covered = React.useContext(Covered);
   const [mode, setMode] = useState<Mode>(browsing?.comparison?.mode ?? 'overview');
   const [sort, setSort] = useState(browsing?.comparison?.sort);
   React.useLayoutEffect(() => {
@@ -196,7 +173,7 @@ export function AllPlayers({view, select, browsing}: {
   }, [browsing, mode, sort]);
   const production = !!sort?.production;
   const {width, height, fontScale} = useWindowDimensions();
-  const visit = usePressVisit(view, covered);
+  const visit = usePressVisit(view);
   const seated = viewerSeat(view);
   const publicScores = view.game.phase === 'end' || view.game.gameOptions.showVP === 'all';
   const fields = columns(mode, production, publicScores);
@@ -217,7 +194,7 @@ export function AllPlayers({view, select, browsing}: {
   });
 
   const overview = mode === 'overview';
-  const usableWidth = Math.min(width, layout.maxWidth) - 2 * layout.gutter;
+  const usableWidth = contentWidth(width);
   const room = usableWidth / fontScale;
   const scale = phoneScale(width);
 
@@ -254,7 +231,7 @@ export function AllPlayers({view, select, browsing}: {
     <View testID="comparison">
       <View style={all.segments}>
         {(Object.keys(modes) as Mode[]).map(key => (
-          <Control key={key} disabled={covered} testID={'comparison.' + key} accessibilityRole="tab"
+          <Control key={key} testID={'comparison.' + key} accessibilityRole="tab"
             accessibilityLabel={modes[key]}
             accessibilityState={{selected: key === mode}} onPress={() => {
               if (!visit.live) return;
@@ -271,7 +248,7 @@ export function AllPlayers({view, select, browsing}: {
         {['Stock', 'Production'].map(label => {
           const rate = label === 'Production';
           const selected = !!active && production === rate;
-          return <Control key={label} disabled={covered} testID={'comparison.by.' + label.toLowerCase()} accessibilityRole="radio"
+          return <Control key={label} testID={'comparison.by.' + label.toLowerCase()} accessibilityRole="radio"
             accessibilityLabel={'Sort by ' + label.toLowerCase()} accessibilityState={{checked: selected}}
             onPress={() => {
               if (visit.live) setSort({key: active?.key ?? 'megacredits', production: rate});
@@ -284,22 +261,22 @@ export function AllPlayers({view, select, browsing}: {
         const widths = group.map((field, j) => columnWidth(field, j, across));
         const spare = Math.max(0, (usableWidth - nameSpace - widths.reduce((a, b) => a + b, 0)) / widths.length);
         const sizes = widths.map(w => ({width: Math.floor(Math.max(w, Math.min(w + spare, usableWidth * ratio))), minWidth: layout.tap}));
-        const chars = (usableWidth - sizes.reduce((sum, cell) => sum + cell.width, 0) - orderDiameter * textScale - 6) / (size.body * textScale * 0.62);
+        const names = fitNames(view, (usableWidth - sizes.reduce((sum, cell) => sum + cell.width, 0) - orderDiameter * textScale - 6) / (size.body * textScale));
         const suffix = index ? '.' + index : '';
         return <View key={index}>
           <View style={all.row}>
-            <Control testID={'comparison.reset' + suffix} accessibilityRole="button" disabled={covered || !active}
+            <Control testID={'comparison.reset' + suffix} accessibilityRole="button" disabled={!active}
               accessibilityLabel={active ? 'Restore turn order' : 'Player'} onPress={() => {if (visit.live) setSort(undefined);}}
               style={[all.header, all.playerColumn, {alignItems: 'flex-start'}]}>
               <Text style={[type.small, heading]}>{active ? 'Reset' : 'Player'}</Text>
             </Control>
             {group.map(({key, label, icon, text, locked}, j) => (
-              <Control key={key} disabled={covered || locked} testID={'comparison.sort.' + key} accessibilityRole="button"
+              <Control key={key} disabled={locked} testID={'comparison.sort.' + key} accessibilityRole="button"
                 accessibilityLabel={locked ? label : active?.key === key ? label + ', descending. Restore turn order' : 'Sort by ' + label}
                 accessibilityState={{selected: active?.key === key}} onPress={() => {
                   if (visit.live && !locked) setSort(active?.key === key ? undefined : {key, production});
                 }}
-                style={[all.header, sizes[j], active?.key === key && all.sorted]}>
+                style={[all.header, all.sortable, sizes[j], active?.key === key && all.sorted]}>
                 {icon ? <BoardIcon name={icon} size={20 * scale} /> : <Text style={[type.small, heading]}>{text}</Text>}
               </Control>
             ))}
@@ -311,8 +288,8 @@ export function AllPlayers({view, select, browsing}: {
             const passed = state === 'Passed';
             const status = (overview || passed) && state;
             return (
-              <Control key={unique ? boardKey(player) : i} disabled={covered || !unique || !seated} testID={'comparison.row.' + player.color + suffix} accessibilityRole="button"
-                accessibilityLabel={[seatLabel(view, player), status, general && 'All cards, ' + general + ' megacredits off',
+              <Control key={unique ? boardKey(player) : i} disabled={!unique || !seated} testID={'comparison.row.' + player.color + suffix} accessibilityRole="button"
+                accessibilityLabel={[seatLabel(view, player), turnPosition(view, player), status, general && 'All cards, ' + general + ' megacredits off',
                   ...group.map(f => f.resource ?
                   stockLabel(player, stock.find(item => item.key === f.resource)!) : f.label + ' ' + (cells[f.key] ?? 'unavailable') +
                     (off?.[f.key] ? ', ' + off[f.key] + ' megacredits off' : ''))]
@@ -323,7 +300,7 @@ export function AllPlayers({view, select, browsing}: {
                   <SeatMark seat={player} passed={passed} scale={textScale} />
                   <View style={all.grow}>
                     <Text testID={'comparison.' + player.color + '.name' + suffix} numberOfLines={1} adjustsFontSizeToFit
-                      style={[all.name, {fontSize: size.body}, passed && {opacity: 0.76}]}>{shortName(view, player, chars)}</Text>
+                      style={[all.name, {fontSize: size.body}, passed && {opacity: 0.76}]}>{names[view.players.indexOf(player)]}</Text>
                     {!!general && <Text style={all.discount}>All −{general} M€</Text>}
                     {!!status && !passed && <Text style={[all.status, heading]}>{status}</Text>}
                   </View>
@@ -350,17 +327,19 @@ export function AllPlayers({view, select, browsing}: {
       {mode === 'resources' && <Text style={type.small}>M€ production excludes TR.</Text>}
     </View>
   );
-}
+});
 
 const all = StyleSheet.create({
   grow: {flex: 1, minWidth: 0},
   pickerName: {flex: 1, minWidth: 0},
-  measure: {position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', overflow: 'hidden',
-    opacity: 0, height: 1},
   rail: {flexDirection: 'row', marginHorizontal: layout.gutter, gap: 1},
-  tab: {flex: 1, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center', gap: 4,
+
+  // Each button takes the width of its name, so the gaps between them are even. `flex: 1` would make them equally wide.
+  tab: {flexGrow: 1, flexShrink: 1, minWidth: layout.tap, minHeight: layout.tap, alignItems: 'center', justifyContent: 'center', gap: 4,
     flexDirection: 'row'},
-  allButton: {maxWidth: layout.tap},
+
+  // The short word reaches its minimum width over the edge of the screen and the space before the next button, so its own gap stays even.
+  allButton: {zIndex: 1, paddingLeft: layout.gutter, marginLeft: -layout.gutter, paddingRight: 10, marginRight: -10},
   tabName: {flexShrink: 1, alignItems: 'center'},
   label: {fontSize: size.small, fontWeight: '600', color: c.muted, textAlign: 'center', flexShrink: 1},
   current: {color: c.cyan},
@@ -371,7 +350,8 @@ const all = StyleSheet.create({
   segment: {flex: 1, minHeight: layout.tap, justifyContent: 'center', alignItems: 'center'},
   row: {flexDirection: 'row', borderBottomWidth: 1, borderColor: c.line},
   header: {justifyContent: 'center', alignItems: 'center', minHeight: layout.tap},
-  sorted: {borderBottomWidth: 2, borderColor: c.mint, backgroundColor: c.revisionSurface},
+  sortable: {borderBottomWidth: 2, borderColor: 'transparent'},
+  sorted: {borderColor: c.cyan, backgroundColor: c.revisionSurface},
   playerColumn: {flex: 1, minWidth: 0},
   identity: {flexDirection: 'row', gap: 6, paddingVertical: 4, alignItems: 'center'},
   name: {color: c.white, fontSize: size.small, fontWeight: '600'},

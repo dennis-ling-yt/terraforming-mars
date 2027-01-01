@@ -23,7 +23,6 @@ test('History can position the linked Mars layer before revealing it', async t =
     onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail(), onSubmit: () => assert.fail(),
     history: ({locate}) => h('button', {id: 'show-city', onClick: () => locate(link)}, 'Show city'),
   }));
-  assert.ok(!id('mars.scroll'));
   await tap('tab.3');
   const list = id('mars.scroll');
   assert.ok(list?.closest('[aria-hidden="true"]'));
