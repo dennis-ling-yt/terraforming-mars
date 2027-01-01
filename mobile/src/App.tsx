@@ -738,6 +738,14 @@ function AppContent({ready}: {ready: boolean}) {
     active.current = undefined;
     void run(() => Promise.reject(error));
   }, [token]);
+  async function loadGame(signal: AbortSignal) {
+    try {
+      return (await api<{text: string}>('/record', {id: game?.id}, signal)).text;
+    } catch (error) {
+      if (!signal.aborted && error instanceof RequestFailure && error.status === 401) expired(error);
+      throw error;
+    }
+  }
   const reload = async (signal?: AbortSignal) => {
     setHome(await api<Home>('/home', {}, signal));
     setDelayed(false);
@@ -1440,7 +1448,7 @@ function AppContent({ready}: {ready: boolean}) {
         )}
         {!playing && messages}
         <GameStage>{playing && (
-          <LoadGame value={signal => api<{text: string}>('/record', {id: game.id}, signal).then(answer => answer.text)}><PlaySession recapPreference={recapPreference}
+          <LoadGame value={loadGame}><PlaySession recapPreference={recapPreference}
             service={endpoint} account={home.name} table={game.id}
             onWaiting={eligible ? onWaiting : undefined}
             nextGame={eligible ? offer : waiting ? recount(offer) : undefined}

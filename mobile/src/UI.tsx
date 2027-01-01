@@ -229,6 +229,7 @@ export function Tool({
   onPressIn,
   onPress,
   disabled,
+  busy,
   style,
 }: {
   testID?: string;
@@ -238,19 +239,23 @@ export function Tool({
   onPressIn?: (event: GestureResponderEvent) => void;
   onPress: (event: GestureResponderEvent) => void;
   disabled?: Off;
+
+  // Looks off while its own work runs, yet keeps the focus.
+  busy?: boolean;
 }) {
   const scale = phoneScale(useWindowDimensions().width);
   return (
     <Control
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{busy}}
       testID={testID}
       disabled={disabled}
       onPressIn={onPressIn}
       onPress={onPress}
       style={[s.icon, {width: layout.tap, height: layout.tap, opacity: 1}, style]}
     >
-      <Ionicons size={24 * scale} allowFontScaling={false} name={icon} color={disabled === true ? c.muted : c.white} />
+      <Ionicons size={24 * scale} allowFontScaling={false} name={icon} color={disabled === true || busy ? c.muted : c.white} />
     </Control>
   );
 }

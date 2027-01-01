@@ -16,7 +16,7 @@ import {nameParts, nameWidth} from './shortName';
 import {Pace} from './ReviewPace';
 import {focusOn} from './FilterSheet';
 import {guardNextPress, pressGuard} from './turnDraft';
-import {copyFailure, useCopyGame} from './copyGame';
+import {copyWords, useCopyGame} from './copyGame';
 import {LoadGame} from './navigation';
 
 const scoreLabels = [...Object.values(categories), 'Total VP'];
@@ -148,24 +148,32 @@ function Scores({data}: {data: Review}) {
   </View>;
 }
 
-function Heading({focus, load, children}: {focus: React.Ref<React.ComponentRef<typeof View>>;
-  load?: (signal: AbortSignal) => Promise<string>; children: React.ReactNode}) {
+function Heading({focus, copyable, close}: {focus: React.RefObject<React.ComponentRef<typeof View> | null>;
+  copyable?: boolean; close: () => void}) {
   const {fontScale} = useWindowDimensions();
+  const load = React.use(LoadGame);
   const {state, copy} = useCopyGame(load);
   const failed = state === 'failed';
+  function retry() {
+    void copy();
+    requestAnimationFrame(() => focusOn(focus.current));
+  }
   return <View style={[s.row, {justifyContent: 'space-between'}]}>
     <View style={{flex: 1, minHeight: layout.tap, justifyContent: 'center'}}>
       <View accessible accessibilityRole="header" ref={focus} aria-hidden={failed} style={failed && {opacity: 0}}>
         <Text numberOfLines={1} adjustsFontSizeToFit style={fontScale >= 1.5 ? s.fittedTitle : type.title}>Game review</Text>
       </View>
-      {failed && <Control testID="review.retry" accessibilityRole="button" accessibilityLabel={copyFailure} onPress={copy}
+      {failed && <Control testID="review.retry" accessibilityRole="button" accessibilityLabel={copyWords.failed} onPress={retry}
         style={[StyleSheet.absoluteFill, {justifyContent: 'center'}]}>
-        <Text numberOfLines={1} adjustsFontSizeToFit accessibilityLiveRegion="polite" style={s.fittedBody}>{copyFailure}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={s.fittedBody}>{copyWords.failed}</Text>
       </Control>}
+      {Platform.OS === 'web' && <Text testID="review.spoken" accessibilityLiveRegion="polite" style={s.spoken}>
+        {state && copyWords[state]}
+      </Text>}
     </View>
-    {load && <Tool testID="review.copy" label={state === 'copied' ? 'Copied' : 'Copy game'}
-      icon={state === 'copied' ? 'checkmark' : 'copy-outline'} disabled={state === 'loading'} onPress={copy} />}
-    {children}
+    {copyable && load && <Tool testID="review.copy" label={state === 'copied' ? copyWords.copied : 'Copy game'}
+      icon={state === 'copied' ? 'checkmark' : 'copy-outline'} busy={state === 'loading'} onPress={copy} />}
+    <Tool testID="review.close" label="Close game review" icon="close" onPress={guardNextPress(close)} />
   </View>;
 }
 
@@ -174,7 +182,6 @@ export default function ReviewSheet({view, close}: {view: PlayerView; close: () 
   const [tab, select] = useState('scores');
   const [selected, set] = useState<number>();
   const title = useRef<React.ComponentRef<typeof View>>(null);
-  const load = React.use(LoadGame);
   const {top, bottom} = useSafeAreaInsets();
   if (!data) return null;
   const current = Math.min(selected ?? data.n, data.n);
@@ -186,9 +193,7 @@ export default function ReviewSheet({view, close}: {view: PlayerView; close: () 
     <View accessibilityViewIsModal onTouchStart={keepTouch} onAccessibilityEscape={close} onStartShouldSetResponderCapture={pressGuard.captureRepeat}
       style={[s.sheet, {paddingTop: top}]}>
       <Backdrop />
-      <Heading focus={title} load={view.copy ? load : undefined}>
-        <Tool testID="review.close" label="Close game review" icon="close" onPress={guardNextPress(close)} />
-      </Heading>
+      <Heading focus={title} copyable={view.copy} close={close} />
       <View style={s.row}>
         {['Scores', 'Pace'].map(label => {
           const key = label.toLowerCase();
@@ -214,6 +219,9 @@ const s = StyleSheet.create({
   // No line height: with one, iOS shrinks a fitted line far too much at large text sizes.
   fittedTitle: {...display, fontSize: size.title},
   fittedBody: {fontSize: size.body, color: c.body},
+
+  // A browser speaks only what changes in a place that was there before.
+  spoken: {position: 'absolute', opacity: 0, pointerEvents: 'none'},
   stack: {gap: 14, paddingTop: 4},
   panel: {backgroundColor: c.panel, borderRadius: layout.radius, overflow: 'hidden'},
   row: {flexDirection: 'row', gap: 6, alignItems: 'center'},

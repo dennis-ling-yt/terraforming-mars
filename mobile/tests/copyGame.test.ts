@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
-import {size} from '../src/design.ts';
+import {c, size} from '../src/design.ts';
 import type {PlayerView} from '../src/game.ts';
 import {draw, native, screen} from './draw.ts';
 
-const {AccessibilityInfo, Clipboard, Platform} = await import('react-native');
+const {AccessibilityInfo, AppState, Clipboard, Platform} = await import('react-native');
 const {default: ReviewSheet} = await import('../src/ReviewSheet.tsx');
 const {LoadGame} = await import('../src/navigation.ts');
 
@@ -49,6 +49,7 @@ function define(t: TestContext, target: object, name: string, value: unknown) {
   });
 }
 
+const settle = () => act(() => new Promise<void>(resolve => {setImmediate(resolve);}));
 const failure = 'Could not copy. Try again';
 const shown = (button: HTMLElement) => button.querySelector('u')?.getAttribute('data-icon');
 
@@ -72,7 +73,8 @@ test('a tap dims the icon at once, and the check comes only with the text on the
   const {asked, load} = held();
   const {id, tap} = await draw(t, sheet(load));
   await tap('review.copy');
-  assert.equal(Reflect.get(native(id('review.copy')), 'disabled'), true);
+  assert.equal(id('review.copy').querySelector('u')!.getAttribute('data-color'), c.muted);
+  assert.equal(Reflect.get(native(id('review.copy')), 'disabled'), false);
   assert.equal(shown(id('review.copy')), 'copy-outline');
   await tap('review.copy');
   assert.equal(asked.length, 1);
@@ -105,7 +107,7 @@ test('a failed load says so in place of the title, and either control tries agai
   }
 });
 
-test('the failure text is one line and leaves the height of the heading as it was', async t => {
+test('the failure text is one line that fits large text and covers the hidden title', async t => {
   Object.assign(screen, {width: 375, fontScale: 2.4});
   const {asked, load} = held();
   const {id, get, tap} = await draw(t, sheet(load));
@@ -118,6 +120,23 @@ test('the failure text is one line and leaves the height of the heading as it wa
   assert.equal(line.style.fontSize, size.body);
   assert.equal(line.style.lineHeight, undefined);
   assert.equal(native(get('[data-role="header"]')).style.opacity, 0);
+});
+
+test('a load that ends in the background fails, and the next tap copies what it kept', async t => {
+  const {copied} = phone(t);
+  const {asked, load} = held();
+  const {id, get, tap} = await draw(t, sheet(load));
+  await tap('review.copy');
+  const away = t.mock.property(AppState, 'currentState', 'background');
+  await asked[0].answer('game');
+  assert.deepEqual(copied, []);
+  assert.ok(id('review.retry'));
+  away.mock.restore();
+  const focus = t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent', () => {});
+  await tap('review.retry');
+  await settle();
+  assert.deepEqual([copied, asked.length], [['game'], 1]);
+  assert.deepEqual(focus.mock.calls.map(call => call.arguments), [[get('[data-role="header"]'), 'focus']]);
 });
 
 test('nothing reaches the clipboard after the review closes', async t => {
@@ -159,8 +178,6 @@ function browser(t: TestContext, refuse = false) {
   return {copied, calls, allow() {refuse = false;}};
 }
 
-const settle = () => act(() => new Promise<void>(resolve => {setImmediate(resolve);}));
-
 test('a browser is asked inside the tap, before the text is here', async t => {
   const {copied, calls} = browser(t);
   const {asked, load} = held();
@@ -168,11 +185,29 @@ test('a browser is asked inside the tap, before the text is here', async t => {
   const before = tap('review.copy');
   assert.deepEqual(calls, ['write']);
   await before;
+  const spoken = id('review.spoken');
+  assert.equal(spoken.textContent, '');
   assert.notEqual(shown(id('review.copy')), 'checkmark');
   await asked[0].answer('game');
   await settle();
   assert.deepEqual(copied, ['game']);
   assert.equal(shown(id('review.copy')), 'checkmark');
+  assert.equal(id('review.spoken'), spoken);
+  assert.equal(spoken.textContent, 'Copied');
+});
+
+test('a browser that refuses before the load ends says so, whatever the load does then', async t => {
+  browser(t);
+  Object.assign(navigator.clipboard, {write: async () => {throw new DOMException('Denied', 'NotAllowedError');}});
+  const {asked, load} = held();
+  const {id, tap} = await draw(t, sheet(load));
+  await tap('review.copy');
+  await settle();
+  assert.ok(id('review.retry'));
+  assert.equal(id('review.spoken').textContent, failure);
+  await asked[0].fail();
+  await settle();
+  assert.ok(id('review.retry'));
 });
 
 test('a browser that refuses after the load gets the kept text inside the next tap', async t => {
