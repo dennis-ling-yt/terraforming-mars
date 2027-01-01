@@ -26,6 +26,7 @@ test('each row has a solid fill and one line about who the game waits for or how
     {title: 'Theirs', waits: [{name: 'luna', label: 'luna'}, {name: 'nova', label: 'nova'}], waiting: 'luna'},
     {title: 'Old service', waiting: 'luna'},
     {title: 'Hosted', host: 'sol', waits: [{name: 'nova', label: 'nova (green)'}], names: [...game.names.slice(0, 2), {name: 'nova', joined: 0}]},
+    {title: 'Stuck', host: 'sol', waits: [{name: 'nova', label: 'nova'}], computerStatus: 'paused', names: [...game.names.slice(0, 2), {name: 'nova', joined: 0}]},
     {title: 'Invited', joined: false},
     {title: 'Over', phase: 'end', generation: 11, result: [{name: 'nova', label: 'nova', rank: 1, points: 84}, {name: 'sol', label: 'sol', rank: 2, points: 71}]},
     {title: 'Over before', phase: 'end', generation: 12},
@@ -36,6 +37,7 @@ test('each row has a solid fill and one line about who the game waits for or how
   assert.equal(text(row('Theirs')), 'TheirsWaiting for luna and novaGeneration 8sol, luna, nova');
   assert.equal(text(row('Old service')), 'Old serviceWaiting for luna · Generation 8 · actionsol, luna, nova');
   assert.equal(text(row('Hosted')), 'HostedGeneration 8sol, luna, nova (invited)');
+  assert.equal(text(row('Stuck')), 'StuckComputer turn pausedGeneration 8sol, luna, nova (invited)');
   assert.equal(text(row('Over')), 'Over2nd · 71 VP, nova won with 84Generation 11sol, luna, nova');
   assert.equal(text(row('Over before')), 'Over beforeGeneration 12sol, luna, nova');
   assert.match(main.textContent!, /Waiting for nova to accept\./);

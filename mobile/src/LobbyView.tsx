@@ -122,7 +122,7 @@ export function Lobby({
               const result = gameResult(g, home.name);
 
               // The host already reads below who has not accepted yet.
-              const repeated = !g.turn && !!g.waits?.length && g.waits.every(({name}) => pending.includes(name));
+              const repeated = !g.turn && g.computerStatus !== 'paused' && !!g.waits?.length && g.waits.every(({name}) => pending.includes(name));
               const progress = gameStatus(g);
               const status = result?.text ?? (repeated ? '' : progress);
               const info = [!g.waits && g.waiting && !skipped && !g.turn && 'Waiting for ' + playerName(g.waiting), g.generation && 'Generation ' + g.generation,

@@ -152,7 +152,14 @@ function matches(table: Table, view: PlayerView) {
 
 // Whether the list of games describes this view, as far as the list can tell.
 export function listed(table: Table, view: PlayerView) {
-  return table.joined && !table.offline && !!table.turn === !!view.waitingFor && matches(table, view);
+  return table.joined && !table.offline && !!table.turn === !!view.waitingFor && matches(table, view) &&
+    (!table.waits || table.computerStatus === view.computerStatus);
+}
+
+// The row of a game after a newer view of it. Who the game waits for now is only in the next list.
+export function relisted(table: Table, {game, waitingFor}: PlayerView): Table {
+  return {...table, phase: game.phase, generation: game.generation, turn: !!waitingFor && !waitingFor.optional,
+    waiting: undefined, waits: undefined, computerStatus: undefined};
 }
 
 export function readyDestination(table: Table, view: PlayerView, account: string) {

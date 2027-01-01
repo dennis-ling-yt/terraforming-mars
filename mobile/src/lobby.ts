@@ -61,8 +61,11 @@ function together(names: ReadonlyArray<string>) {
 export function gameStatus(game: Table) {
   if (game.offline || !game.joined || game.phase === 'end' || !game.waits) return '';
   if (game.turn) return 'Your turn';
+
+  // Someone has to start a computer again, whoever else still has to move.
+  if (game.computerStatus === 'paused') return 'Computer turn paused';
   if (game.waits.length) return 'Waiting for ' + (game.waits.length > 2 ? game.waits.length + ' players' : together(game.waits.map(player => player.label)));
-  return game.computerStatus === 'playing' ? 'Computers are playing…' : game.computerStatus === 'paused' ? 'Computer turn paused' : '';
+  return game.computerStatus === 'playing' ? 'Computers are playing…' : '';
 }
 
 // How a finished game went for the player, by the same ranking as its review.

@@ -34,7 +34,7 @@ import PlaySession from './PlaySession.tsx';
 import {afterScreen} from './afterScreen';
 import {Cover, Covered, LeftGame} from './cover';
 import type {NextGameOffer, NextGameRow} from './Play';
-import {confirmedWait, listed, nextGames, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
+import {confirmedWait, listed, nextGames, relisted, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
 import {checkNextGame} from './nextGameSwitch';
 import {previewRecovery} from './moveFlow';
 import {moveFeedback, type TimedFeedback} from './moveFeedback';
@@ -672,6 +672,14 @@ function AppContent({ready}: {ready: boolean}) {
       setNotice(prev => automatic && prev && prev.decision === decisionKey(next) ? prev : undefined);
     }
     const key = account && tableKey(endpoint, account, id);
+
+    // The list must not tell of a turn that has passed when the player goes back to it.
+    const moved = game?.id === id && shown.current && shown.current.marker !== next.marker;
+    setHome(prev => {
+      const row = prev?.games.find(table => table.id === id && table.joined);
+      return prev && row && (moved || !listed(row, next)) ?
+        {...prev, games: prev.games.map(table => table === row ? relisted(row, next) : table)} : prev;
+    });
     if (!setView(next, automatic)) setSavedTurn(key ? drafts.restore(key, next) : undefined);
     if (key && shown.current) kept.keep(key, shown.current);
     setDelayed(false);

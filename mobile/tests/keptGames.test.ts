@@ -709,3 +709,42 @@ test('Back leaves Settings while an alert is opening', async t => {
   await ui.press(ui.button('Back to games'));
   assert.ok(list.signal.aborted && ui.row('Second'));
 });
+
+test('Back tells nothing of a turn that has passed', async t => {
+  const ui = await app(t, {...home, games: [{...here, turn: true, waits: []}]});
+  await ui.open();
+  const move = await ui.submit();
+  await ui.run(() => move.reply(waiting));
+  ui.take('/changes');
+  await ui.press(ui.button('Back to games'));
+  assert.doesNotMatch(ui.text(), /Your turn|Your move/);
+  await ui.reply('/home', {...home, games: [{...here, waits: [{name: 'luna', label: 'luna'}]}]});
+  assert.match(ui.text(), /Waiting for luna/);
+});
+
+test('Back tells nothing of whom the game waited for before', async t => {
+  const ui = await app(t, {...home, games: [{...here, waits: [{name: 'luna', label: 'luna'}]}]});
+  await ui.open(waiting);
+  await ui.reply('/changes', {changed: true, marker: '8:2:v2'});
+  await ui.reply('/view', {...waiting, marker: '8:2:v2'});
+  ui.take('/changes');
+  await ui.press(ui.button('Back to games'));
+  assert.doesNotMatch(ui.text(), /Waiting for luna/);
+});
+
+test('a computer that plays on in the list does not open as a paused one', async t => {
+  const names = [here.names[0], {name: 'Atlas · Easy CPU', computer: 'easy', joined: 1}];
+  const row = {...here, names, waits: [], computerStatus: 'paused'};
+  const paused = {...waiting, computerStatus: 'paused', players: [{...waiting.players[0], ...names[1]}, waiting.players[1]]};
+  const ui = await app(t, {...home, games: [row]});
+  await ui.open(paused);
+  ui.take('/changes');
+  await ui.press(ui.button('Back to games'));
+  assert.match(ui.text(), /Computer turn paused/);
+  await ui.reply('/home', {...home, games: [{...row, computerStatus: 'playing'}]});
+  ui.take('/changes');
+  await ui.press(ui.get('[aria-label^="Open First,"]'));
+  assert.doesNotMatch(ui.text(), /Computer turn paused/);
+  await ui.reply('/view', {...paused, computerStatus: 'playing'});
+  assert.ok(ui.id('game.header'));
+});
