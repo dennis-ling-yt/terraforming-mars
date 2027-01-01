@@ -31,7 +31,7 @@ for (const width of [375, 440]) {
           text: 'luna took 1 plant from sol', change: {from: 'red', unit: 'plants', amount: 1},
         }))};
       const recap = (current = view) => h(TurnRecap, {
-        view: current, reset: 0, closed: false, toggle() {}, locate() {},
+        view: current, reset: 0, full: true, empty: false, toggle() {}, locate() {},
       });
       const {text, id, render} = await draw(t, recap());
       assert.doesNotMatch(text(), /1 tile/);

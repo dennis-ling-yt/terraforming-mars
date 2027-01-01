@@ -26,7 +26,7 @@ import {opponents, presentRows} from './activitySummary';
 import ActivityLine from './ActivityLine';
 import {newestFirst} from './activityGroups';
 import {ProductionIcon} from './CardFace';
-import TurnRecap, {groupedLine, RecapHeading} from './TurnRecap';
+import TurnRecap, {groupedLine, RecapHeading, type RecapRoom} from './TurnRecap';
 import {buttonTitle} from './buttonTitle';
 import {plainWords} from './promptWords';
 import type {RecapState} from './PlaySession';
@@ -468,7 +468,8 @@ function Opening({view, prompt, draft, budget, onChange, parts}: OpeningProps & 
   );
 }
 
-const Recap = React.memo(function Recap({view, recap, compact, hidden, onActivity}: Pick<Props, 'view' | 'recap'> & {compact?: boolean; hidden?: boolean; onActivity?: () => void}) {
+const Recap = React.memo(function Recap({view, recap, compact, hidden, onActivity, ...turn}: Pick<Props, 'view' | 'recap'> &
+  Pick<React.ComponentProps<typeof TurnRecap>, 'room' | 'tight' | 'onFold'> & {compact?: boolean; hidden?: boolean; onActivity?: () => void}) {
   const {phase, generation} = view.game;
   if (!viewerSeat(view) || phase === 'end' || phase === 'initial_drafting') return null;
   const drafting = !!draftPrompt(view) || view.waitingFor?.type === 'rankPack';
@@ -478,7 +479,7 @@ const Recap = React.memo(function Recap({view, recap, compact, hidden, onActivit
   const release = view.version?.slice(0, 8);
   return <Covered value={!!hidden}>
     {!drafting && view.turnWindow && recap
-      ? <TurnRecap key={recap.reset + ':' + release} {...recap} view={view} hidden={hidden} />
+      ? <TurnRecap key={recap.reset + ':' + release} {...recap} {...turn} view={view} hidden={hidden} />
       : <PreviewRecap key={release} compact={compact} view={view} locate={recap?.locate} hidden={hidden} drafting={drafting} onActivity={onActivity} />}
   </Covered>;
 }, same);
@@ -731,9 +732,31 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const stackedMenu = choosingAction && fontScale > 1.5;
   const inlineRecap = stackedMenu && fontScale > 2.5;
 
-  // The recap's tap area already spaces its one line, so all seven actions and Pass fit a short screen.
+  // The tap area at the end of Recap already spaces it, so all seven actions and Pass fit a short screen.
   const shortMenu = choosingAction && height < 700;
-  const closeMenu = stackedMenu || shortMenu && !!recap?.closed;
+  const closeMenu = stackedMenu || shortMenu && !!recap && !recap.empty;
+  const area = useRef<React.ComponentRef<typeof View>>(null);
+  const recapRoom = React.useMemo<RecapRoom>(() => ({area, page: origin}), []);
+  const checkRoom = () => recapRoom.check?.();
+
+  // The page is attached after Recap inside it has looked for it.
+  React.useLayoutEffect(checkRoom);
+
+  // Folding Recap shortens the page. From its heading the page stays where it is, and from its end the page returns to the top.
+  const [held, hold] = useState(0);
+  const toTop = useRef(false);
+  const onFold = useLatest((fromEnd: boolean) => {
+    toTop.current = fromEnd;
+    const list = scroller.current as Partial<Element> | null;
+    hold(!fromEnd && anchor.offset > 0 ? anchor.offset + (list?.getBoundingClientRect?.().height ?? 0) : 0);
+  });
+  React.useLayoutEffect(() => {
+    if (!toTop.current) return;
+    toTop.current = false;
+    anchor.offset = 0;
+    scroller.current?.scrollTo?.({y: 0, animated: false});
+    if (Platform.OS === 'ios' && heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
+  }, [recap?.full]);
   React.useLayoutEffect(() => {
     if (review || edit.current === undefined) return;
     if (edit.current > 0) focusPart(edit.current);
@@ -776,6 +799,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
     }
   }, [decision, drafting, anchor]);
   React.useLayoutEffect(toForm, [draft.index]);
+  const leastHeight = Math.max(revealHeight, choosingAction ? held : 0);
   const heading = useRef<React.ComponentRef<typeof Text>>(null);
   const projectTitle = useRef<React.ComponentRef<typeof View>>(null);
   const pickerHeading = !project && draft.index !== undefined && (choosingSpace || picked) ? projectTitle : undefined;
@@ -807,7 +831,8 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
   const serverTitle = offer?.label ?? questionTitle(prompt, view);
   const promptTitle = !serverTitle || drafting && /\$\{\d+\}/.test(serverTitle) ? 'Your turn' : serverTitle;
-  const recapPanel = <Recap key="recap" compact={stackedMenu || !choosingAction} view={view} recap={recap} hidden={payable || choosingSpace || picked} onActivity={onActivity} />;
+  const recapPanel = <Recap key="recap" compact={stackedMenu || !choosingAction} view={view} recap={recap} hidden={payable || choosingSpace || picked} onActivity={onActivity}
+    room={menu ? recapRoom : undefined} tight={closeMenu} onFold={onFold} />;
   const question = (
     <>
       {prompt.sourceCard && !choosingSpace && !amountOnly(prompt, view) &&
@@ -837,6 +862,8 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   </>;
   const body = (
     <>
+      {menu && <View ref={area} testID="recap.area" collapsable={false} pointerEvents="none" onLayout={checkRoom}
+        style={[StyleSheet.absoluteFill, {bottom: clearance}]} />}
       <HeaderBack step={back} />
       {chosen && !finding && <View style={[s.pinned, choosingSpace && {borderBottomWidth: 0}]}>
         <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} disabled={busy} label={cancel.label} onChange={cancel.back} onTitle={onTitle} />
@@ -857,14 +884,15 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
               setKeepSpace(y > 0 && y + layoutMeasurement.height > contentSize.height - noticeHeight);
             }
             setListScrolled(y !== 0);
+            if (y <= 0) hold(0);
             anchor.offset = y;
           }})}
-            contentContainerStyle={[...content, finding && {paddingTop: 0}, {minHeight: typeof minHeight === 'number' ? Math.max(minHeight, revealHeight) : `max(${minHeight}, ${revealHeight}px)` as ListHeight}]}
+            contentContainerStyle={[...content, finding && {paddingTop: 0}, {minHeight: typeof minHeight === 'number' ? Math.max(minHeight, leastHeight) : `max(${minHeight}, ${leastHeight}px)` as ListHeight}]}
             onLayout={e => setViewport(e.nativeEvent.layout.height)}
             keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             style={s.grow}>
             <ChosenCard value={chosenCard}>
-              <View key={decision} ref={origin} collapsable={false} style={drafting ? {gap: 22} : closeMenu ? {gap: 4} : s.section}>
+              <View key={decision} ref={origin} testID="turn.page" collapsable={false} style={drafting ? {gap: 22} : closeMenu ? {gap: 4} : s.section}>
                 {budget ? (
                   <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
                 ) : (
@@ -880,7 +908,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
                         {recapPanel}
                       </View>
                     )}
-                    <View ref={form} collapsable={false} style={draftSpacing}>
+                    <View ref={form} collapsable={false} style={draftSpacing} onLayout={checkRoom}>
                       <GridPending value={drafting ? setPreparing : undefined}>
                         <PlayForm pickerHeading={pickerHeading} partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
                           scroll={scroll} handByType={handByType} choicePinned={!!chosen || !!project || (finding && !!pickerHeading)}
