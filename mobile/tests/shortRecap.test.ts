@@ -152,6 +152,19 @@ test('the last action keeps its distance from the turn buttons on a small phone'
   assert.equal(native(id('recap.panel')).style.paddingBottom, 10);
 });
 
+for (const [count, room, lines, dated] of [[19, 44 + 3 * 50 + 29, 3, false], [3, 44 + 3 * 50 + 29, 3, false], [3, 44 + 3 * 50 + 30, 3, true]] as const) {
+  test('the generations of a Recap of ' + count + ' actions take no room from an action in ' + room, async t => {
+    const game = view(count);
+    game.game.generation = 3;
+    const {id, tap, text, shown} = await show(t, page(game), {room, action: 50});
+    assert.equal(shown().length, lines);
+    assert.equal(!!id('recap.dates'), dated);
+    if (count === lines) return assert.ok(!id('recap.toggle'));
+    await tap('recap.toggle');
+    assert.equal(text(id('recap.dates')), 'Generation 2');
+  });
+}
+
 test('a new Recap starts short, and the same Recap keeps what the player chose', async t => {
   let saved: string | undefined;
   const recapPreference = (_: string, value?: string) => saved = value ?? saved;

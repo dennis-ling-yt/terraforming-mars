@@ -90,10 +90,11 @@ function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, action
   const {width, height, fontScale} = useWindowDimensions();
   const panel = React.useRef<React.ComponentRef<typeof View>>(null);
   const heading = React.useRef<React.ComponentRef<typeof View>>(null);
+  const dates = React.useRef<React.ComponentRef<typeof View>>(null);
   const list = React.useRef<React.ComponentRef<typeof View>>(null);
   const [resized, resize] = useState(0);
   const key = React.useMemo(() => ({}), [actions, width, height, fontScale, end, resized]);
-  const [fit, setFit] = useState<{key: object; shown: ReadonlySet<string>; all: boolean}>();
+  const [fit, setFit] = useState<{key: object; shown: ReadonlySet<string>; all: boolean; dated: boolean}>();
   const measured = React.useRef<number>(undefined);
   const space = () => {
     const area = heightOf(room?.area.current);
@@ -112,14 +113,18 @@ function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, action
     // What stands above the first action comes with it.
     const intro = sizes.splice(0, sizes.length - actions.length);
     let used = intro.reduce((sum, size) => sum + size, heightOf(heading.current) + end);
-    const all = sizes.reduce((sum, size) => sum + size, used) <= left;
+    const whole = sizes.reduce((sum, size) => sum + size, used);
+
+    // The generations of a Recap never take the room of an action.
+    const all = whole <= left;
+    const dated = whole + heightOf(dates.current) <= left;
     const shown = new Set<string>();
     for (const action of [...actions].sort((a, b) => b.at - a.at)) {
       used += sizes[actions.indexOf(action)];
-      if (used > left) break;
+      if (!all && used > left) break;
       shown.add(action.key);
     }
-    setFit({key, all, shown});
+    setFit({key, all, dated, shown});
   }, [key, hidden, room, known]);
   React.useLayoutEffect(() => {
     if (!room || hidden) return;
@@ -133,7 +138,7 @@ function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, action
     };
     return () => {room.check = undefined;};
   }, [room, hidden]);
-  return {panel, heading, list, fit: known ? fit : undefined};
+  return {panel, heading, dates, list, fit: known ? fit : undefined};
 }
 
 /* The lines from `from` up to `to` that tell one whole action. A larger `at` is newer, and `key` stays when the game is read again. */
@@ -190,7 +195,7 @@ export default function TurnRecap({view, full, toggle, locate, hidden, held, roo
     const lines = newestFirst(rows);
     return {...wholeActions(lines), lines, links, start: rows[0]?.generation, end: rows.at(-1)?.generation};
   }, [initial, view, names, spaces, locate, viewer]);
-  const {panel, heading, list, fit} = useFit(room, hidden, actions, tight ? lastGap : 0, held);
+  const {panel, heading, dates, list, fit} = useFit(room, hidden, actions, tight ? lastGap : 0, held);
 
   // The button at the end leaves with the press. An iPhone returns to the title of the turn instead.
   const fromEnd = React.useRef(false);
@@ -217,10 +222,13 @@ export default function TurnRecap({view, full, toggle, locate, hidden, held, roo
     style={{display: hidden ? 'none' : 'flex', width: '100%', paddingBottom: (mode === 'all' || mode === 'short') && tight ? lastGap : 0}}>
     <RecapHeading ref={heading} count={total} ungrouped={!count} mode={mode} less={less} hiding={hiding}
       toggle={press(false)} />
+    {!!generation && (mode === 'full' || !fit || fit.dated) && <View testID="recap.dates" ref={dates} collapsable={false}
+      aria-hidden={measuring} style={measuring && unmeasured}>
+      <Text style={type.small}>{generation}</Text>
+    </View>}
     {mode !== 'line' && <View ref={list} collapsable={false} aria-hidden={measuring} pointerEvents={measuring ? 'none' : 'auto'} style={measuring && unmeasured}>
-      {(!!generation || turnWindow.incomplete) && <View collapsable={false}>
-        {!!generation && <Text style={type.small}>{generation}</Text>}
-        {turnWindow.incomplete && <Text style={[type.small, {color: c.warning, marginBottom: 6}]}>Some earlier actions are missing from History</Text>}
+      {turnWindow.incomplete && <View collapsable={false}>
+        <Text style={[type.small, {color: c.warning, marginBottom: 6}]}>Some earlier actions are missing from History</Text>
       </View>}
       {actions.map(action => <ActionLines key={action.key} measuring={measuring} hidden={!!shown && !shown.has(action.key)}>
         {lines.slice(action.from, action.to).map((entry, j) => {
