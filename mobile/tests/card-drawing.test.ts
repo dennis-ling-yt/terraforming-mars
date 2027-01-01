@@ -236,6 +236,5 @@ test('Players drops score ranking when VP sharing is unavailable', async t => {
   assert.deepEqual(ids().filter(id => id?.startsWith('comparison.row.')), ['comparison.row.blue', 'comparison.row.red']);
   await render(page(false));
   assert.deepEqual(ids().filter(id => id?.startsWith('comparison.row.')), ['comparison.row.red', 'comparison.row.blue']);
-  assert.match(html(), /Victory points Hidden/);
-  assert.doesNotMatch(html(), /Victory points 31|Victory points, descending/);
+  assert.doesNotMatch(html(), /Victory points|Restore turn order/);
 });

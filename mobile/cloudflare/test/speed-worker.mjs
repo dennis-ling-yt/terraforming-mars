@@ -74,13 +74,13 @@ export class Table extends Game {
     const row = this.row();
     const table = JSON.parse(row.meta);
     const state = loadTurn(JSON.parse(row.state));
-    const {views, log} = inspect(state, true);
+    const {views, log, summary} = inspect(state, true);
     const page = (view, generation) => new GameLogs().getLogsForGameView(view.id, {gameLog: log}, generation)
       .map(entry => historyEntry(entry, view.players, view.color)).reverse();
     return {
       ...row,
       seats: table.players.map(({name, computer, joined}, i) => ({name, reads: !computer && joined,
-        view: publicView(views[i], log, table, state),
+        view: publicView(views[i], log, table, state, summary.pending),
         pages: Array.from({length: views[i].game.generation}, (_, n) => page(views[i], n + 1))})),
       summary: {phase: table.phase, generation: table.generation, pending: table.players.map(p => p.pending)},
       expected: {phase: views[0].game.phase, generation: views[0].game.generation,

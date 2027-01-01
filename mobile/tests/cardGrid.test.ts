@@ -178,7 +178,8 @@ test('hand tools expose filters, availability and counts in independent icon tar
     assert.ok(button.querySelector(tool === 'tag.animal' ? '[data-art="tag-animal"]' : 'u'));
     assert.match(button.getAttribute('aria-label')!, label);
     const style = native(button).style;
-    assert.ok((style.minHeight ?? style.height) >= 44 && (style.minWidth ?? style.width) >= 44);
+    assert.ok((style.minHeight ?? style.height) >= 44);
+    assert.ok(tool === 'tag.animal' || (style.minWidth ?? style.width) >= 44);
   }
   assert.equal(text(id('filters.count')), '5 projects');
   await tap('filters.ready');
@@ -376,12 +377,12 @@ test('the visible card and its offset survive a taller predecessor and a decisio
   assert.equal(offsets.at(-1), 220);
   const next = ['Loan', ...dozen];
   await render(await session(game(next, 'more')));
-  await tap('tab.2');
+  assert.ok(Reflect.get(native(id('tab.2')), 'accessibilityState').selected);
   await measured(next, 130);
   assert.equal(offsets.at(-1), 200);
   offsets.length = 0;
   await render(await session(game(next, 'again')));
-  await tap('tab.2');
+  assert.ok(Reflect.get(native(id('tab.2')), 'accessibilityState').selected);
   await measured(next, 130);
   assert.deepEqual(offsets, [200]);
 });

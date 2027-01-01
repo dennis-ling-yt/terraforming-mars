@@ -9,6 +9,7 @@ import {retryDelay} from './updates';
 import {Control, styles as s, c, Tool, Button} from './UI';
 import {layout, smallCard, type} from './design';
 import {Covered} from './cover';
+import {TabScroll} from './TabViewport.tsx';
 import {CardRow} from './CardRow';
 import {NamedPlayer} from './NamedPlayer';
 import {ActionResults, actionCard, describedAction} from './ActionResults';
@@ -259,7 +260,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
   // Cancel the picker height in the sticky header so Fabric never shifts the anchored events.
   const menuHeight = Math.max(0, viewport - clearance - headingHeight);
   return (
-    <ScrollView testID="history.entries" ref={list} scrollsToTop={visible && !menu}
+    <TabScroll testID="history.entries" ref={list} scrollsToTop={visible && !menu}
       scrollEnabled={!menu} stickyHeaderIndices={[1]} scrollEventThrottle={16}
       maintainVisibleContentPosition={position}
       contentContainerStyle={{paddingHorizontal: layout.gutter, paddingBottom: clearance, minHeight: viewport}}
@@ -298,7 +299,7 @@ export default function Activity({view, direct, revision, foreground, visible, c
             {current < generation && <Tool label="Next generation" icon="chevron-forward" onPress={() => jump(current + 1)} />}
           </View>
         </View>
-        {menu && <ScrollView testID="history.menu" scrollsToTop={visible}
+        {menu && <TabScroll testID="history.menu" scrollsToTop={visible}
           style={{flexGrow: 0, height: menuHeight, maxHeight: menuHeight}}
           contentContainerStyle={{backgroundColor: c.bg, paddingVertical: layout.gap, gap: layout.gap, flexDirection: 'row', flexWrap: 'wrap'}}>
           {Array.from({length: generation}, (_, i) => i + 1).map(n => (
@@ -308,13 +309,13 @@ export default function Activity({view, direct, revision, foreground, visible, c
               <Text style={[s.head, {color: n === current ? c.cyan : c.muted}]}>{n}</Text>
             </Control>
           ))}
-        </ScrollView>}
+        </TabScroll>}
       </View>
       <Picking value={menu}>
         <Log {...props} names={names} viewer={viewerSeat(view) ? boardKey(view.thisPlayer) : undefined} owner={view.color} key={current} visible={visible && !menu} generation={current}
           live={current === generation} foreground={visible && foreground}
           firstBottom={setFirst} revision={current === generation ? revision : view.version?.slice(0, 8)} />
       </Picking>
-    </ScrollView>
+    </TabScroll>
   );
 }

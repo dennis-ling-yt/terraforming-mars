@@ -470,7 +470,7 @@ test('Compare ranks visible metrics and opens the corresponding board, Results s
   await tap('cards.side.board');
   assert.ok(!id('board.compare'));
   await tap('tab.4');
-  assert.ok(props(id('comparison.sort.vp')).accessibilityState.disabled);
+  assert.ok(!id('comparison.sort.vp'));
   await tap('comparison.sort.megacredits');
   const order = () => Array.from(id('comparison').querySelectorAll('[data-id^="comparison.row."]'), label);
   assert.match(order()[0], /Nova.*29/);

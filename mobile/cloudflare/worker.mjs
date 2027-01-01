@@ -30,6 +30,9 @@ export default {
       headers.set('Access-Control-Allow-Origin', origin);
       headers.set('Access-Control-Allow-Headers', 'authorization,content-type');
       headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+
+      // The app sets its clock by this.
+      headers.set('Access-Control-Expose-Headers', 'Date');
     }
     if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
     const path = new URL(request.url).pathname;

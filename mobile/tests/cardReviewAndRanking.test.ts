@@ -50,7 +50,7 @@ test('reader shortcuts describe the review step and preserve a saved payment on 
 test('restored ranking keeps progress outside the scroll and distinguishes unrank, undo and swap', async t => {
   const prompt: Prompt = {type: 'rankPack', title: 'Rank', buttonLabel: 'Lock pack',
     index: 1, total: 3, cards: hand};
-  const onScroll = () => {};
+  const onScroll = t.mock.fn();
   function Restored() {
     const [order, change] = useState(['Mine']);
     return h(RankPack, {prompt, order, change, busy: false, active: true, clearance: 0,
@@ -60,7 +60,8 @@ test('restored ranking keeps progress outside the scroll and distinguishes unran
   const progress = id('ranking.progress');
   const scroll = id('ranking.scroll');
   assert.equal(scroll.contains(progress), false);
-  assert.equal(Reflect.get(native(scroll), 'onScroll'), onScroll);
+  Reflect.get(native(scroll), 'onScroll')({nativeEvent: {contentOffset: {y: 0}}});
+  assert.equal(onScroll.mock.callCount(), 1);
   assert.match(text(progress), /Pack 2 of 3.*1 of 2 ranked/);
   const undo = () => text(id('ranking.undo'));
   assert.equal(undo(), 'Unrank last');

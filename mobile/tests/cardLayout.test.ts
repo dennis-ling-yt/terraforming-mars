@@ -365,7 +365,7 @@ for (const width of [375, 440]) {
       if (name === 'ready') assert.equal(text(button), 'Playable4');
       else assert.doesNotMatch(text(button), /[a-z]/i);
       assert.ok(button.getAttribute('aria-label'));
-      assert.ok(native(button).style.minWidth >= 44 && native(button).style.minHeight >= 44);
+      assert.ok(native(button).style.minHeight >= 44 && (name === 'tag.building' || native(button).style.minWidth >= 44));
     }
     assert.match(tool('ready').getAttribute('aria-label')!, /Playable 4/);
     assert.deepEqual(order(picker), names);

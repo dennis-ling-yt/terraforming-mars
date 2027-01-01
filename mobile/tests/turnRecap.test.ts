@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h} from 'react';
-import {draw, native, screen} from './draw.ts';
+import {draw, native, recapLayout, screen} from './draw.ts';
 import {newestFirst} from '../src/activityGroups.ts';
 import {playerColors} from '../src/design.ts';
 import type {PlayerView, TurnEntry, TurnWindow} from '../src/game.ts';
@@ -61,6 +61,7 @@ function play(view: PlayerView, props: Partial<React.ComponentProps<typeof PlayS
 const state = (node: Element) => Reflect.get(native(node), 'accessibilityState');
 
 test('Recap guards against a repeat on exposed controls after reflow or navigation', async t => {
+  recapLayout.room = 0;
   const {id, main} = await draw(t, play(game(many)));
   const capture = Reflect.get(native(main.firstElementChild!), 'onStartShouldSetResponderCapture');
   const touch = (timestamp: number) => ({nativeEvent: {pageX: 170, pageY: 300, timestamp}});
@@ -100,8 +101,10 @@ test('long links in Recap keep their inset, reader dismissal and pending project
 for (const waiting of [false, true]) {
   test((waiting ? 'Waiting' : 'Turn') + ' shows the complete short sequence without my board', async t => {
     Object.assign(screen, {width: 375, height: 667, fontScale: waiting ? 2 : 1});
+    recapLayout.room = 0;
     const view = game(plays, waiting);
     const {id, text, tap, get, render} = await draw(t, play(view));
+    if (!waiting) await tap('recap.toggle');
     const panel = id('recap.panel');
     assert.ok(panel);
     const contents = text(panel).replace(/\s+/g, ' ');
@@ -186,7 +189,9 @@ test('only current, public placements open Mars, even during a frozen decision',
 
 for (const change of ['account', 'table', 'seat', 'boundary', 'rollback']) {
   test(change + ' change closes readers and resets expansion', async t => {
+    recapLayout.room = 0;
     const {render, tap, get, id, text} = await draw(t, play(game(many)));
+    await tap('recap.toggle');
     await tap(get('[data-id="recap.panel"] [aria-label="Hired Raiders, 1 megacredit"]'));
     assert.ok(get('aside'));
     const next = game(many.filter(e => !e.private));
@@ -199,8 +204,8 @@ for (const change of ['account', 'table', 'seat', 'boundary', 'rollback']) {
     await render(play(next, {account: change === 'account' ? 'new' : 'sol', table: change === 'table' ? 'two' : 'one'}));
     assert.ok(!get('aside'));
     if (change === 'seat') assert.ok(!id('recap.toggle'));
-    else assert.ok(state(id('recap.toggle')).expanded);
-    assert.equal(!!id('recap.entry'), change !== 'seat');
+    else assert.equal(state(id('recap.toggle')).expanded, false);
+    assert.ok(!id('recap.entry'));
     assert.doesNotMatch(text(), /Private draw/);
   });
 }
@@ -358,9 +363,9 @@ test('summary links require matching visible parts and never infer an actor from
     row('Luna passed', {actor: 'green', kind: 'pass'}),
     row('New choice'),
   ];
+  recapLayout.room = 0;
   const {text, tap, get} = await draw(t, play(game(rows)));
   assert.doesNotMatch(text(), /Birds|Hidden|Research|Luna ·/);
-  await tap('recap.toggle');
   await tap('recap.toggle');
   assert.match(text(), /Luna gained 2 steel/);
   assert.doesNotMatch(text(), /Hidden|Luna played Research|Luna passed|New choice/);
@@ -368,7 +373,9 @@ test('summary links require matching visible parts and never infer an actor from
 });
 
 test('Recap announces the action count, addresses the viewer and folds to one line', async t => {
+  recapLayout.room = 0;
   const {id, text, tap} = await draw(t, play(game(plays)));
+  await tap('recap.toggle');
   const toggle = id('recap.toggle');
   assert.equal(toggle.getAttribute('aria-label'), 'Hide Recap, 2 actions');
   assert.match(text(id('recap.panel')), /Stole from\s+you\+2/);
@@ -474,13 +481,14 @@ test('History has its visible name and a prior generation stays identifiable', a
 test('a missing generation does not mask the next Recap rollback', async t => {
   const view = game(many);
   view.game.generation = 3;
+  recapLayout.room = 0;
   const {id, tap, render} = await draw(t, play(view));
   await tap('recap.toggle');
   const refresh = (generation: number) => render(play({...view, game: {...view.game, generation}}));
   await refresh(NaN);
-  assert.ok(!id('recap.entry'));
-  await refresh(2);
   assert.ok(id('recap.entry'));
+  await refresh(2);
+  assert.ok(!id('recap.entry'));
 });
 
 test('Recap honors a changed boundary during repeated invalid generations', async t => {
@@ -490,24 +498,27 @@ test('Recap honors a changed boundary during repeated invalid generations', asyn
     view.turnWindow!.boundary = boundary;
     return play(view);
   }
+  recapLayout.room = 0;
   const {id, tap, render} = await draw(t, update(NaN));
   await tap('recap.toggle');
   await render(update(NaN));
   await render(update(3));
   await render(update(NaN));
   await render(update(NaN));
-  assert.ok(!id('recap.entry'));
-  await render(update(NaN, 'two'));
   assert.ok(id('recap.entry'));
+  await render(update(NaN, 'two'));
+  assert.ok(!id('recap.entry'));
   await tap('recap.toggle');
   await render(update(2, 'two'));
-  assert.ok(id('recap.entry'));
+  assert.ok(!id('recap.entry'));
 });
 
 test('a scoped Recap summary shows its total once and still announces it on the toggle', async t => {
   const view = game(many.slice(-20));
   view.turnWindow!.scope = 'start';
+  recapLayout.room = 0;
   const {id, text, tap} = await draw(t, play(view));
+  await tap('recap.toggle');
   const heading = () => text(id('recap.toggle'));
   assert.equal(heading(), 'RecapHide');
   assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Hide Recap, 20 actions');
@@ -599,19 +610,20 @@ for (const fontScale of [1, 1.5, 1.6, 3.571]) {
     view.waitingFor!.title = 'Take your first action';
     view.turnWindow!.scope = 'start';
     delete view.turnWindow!.boundary;
+    recapLayout.room = 0;
     const {id, tap, text, render} = await draw(t, play(view));
     const expanded = () => state(id('recap.toggle')).expanded;
     assert.ok(id('recap.toggle').compareDocumentPosition(id('option.0')) & 4);
-    assert.ok(expanded() && id('recap.entry'));
+    assert.ok(!expanded() && !id('recap.entry'));
     await tap('recap.toggle');
     await tap('tab.1');
     await tap('tab.0');
     await render(play(structuredClone(view)));
-    assert.equal(expanded(), false);
-    assert.doesNotMatch(text(id('recap.panel')), /Hired Raiders/);
+    assert.equal(expanded(), true);
+    assert.match(text(id('recap.panel')), /Hired Raiders/);
     const next = game(plays);
     await render(play(next));
-    assert.ok(expanded());
+    assert.ok(!expanded());
     assert.ok(id('recap.toggle').compareDocumentPosition(id('option.0')) & 4);
   });
 }
@@ -619,7 +631,9 @@ for (const fontScale of [1, 1.5, 1.6, 3.571]) {
 test('expanded Recap excludes own cards and ambiguous actors', async t => {
   const mine = row('Sol played Mine', {kind: 'card', actor: 'red', history: {...first, actor: 'red'},
     parts: [{text: 'Sol played '}, {text: 'Mine', card: 'Mine'}]});
+  recapLayout.room = 0;
   const {id, text, tap} = await draw(t, play(game([...plays, mine, row('Sol played Fish')])));
+  await tap('recap.toggle');
   const panel = id('recap.panel');
   assert.doesNotMatch(text(panel), /You played Mine|Sol played Fish/);
   assert.ok(!panel.querySelector('[aria-label="Mine"]'));
@@ -627,16 +641,17 @@ test('expanded Recap excludes own cards and ambiguous actors', async t => {
   assert.match(text(panel), /2 actions/);
 });
 
-test('a second action and tab changes keep Hide without revealing the opening cards', async t => {
+test('a second action and tab changes keep Recap open without revealing the opening cards', async t => {
+  recapLayout.room = 0;
   const {id, tap, render, text} = await draw(t, play(game(many)));
-  assert.doesNotMatch(text(id('recap.panel')), /Helion|Supply Drop|CrediCor|UNMI Contractor/i);
   await tap('recap.toggle');
+  assert.doesNotMatch(text(id('recap.panel')), /Helion|Supply Drop|CrediCor|UNMI Contractor/i);
   await render(play({...game(many), requestId: 'second-action'}));
   await tap('tab.1');
   await tap('tab.0');
-  assert.ok(!id('recap.entry') && !id('recap.print'));
-  await tap('recap.toggle');
   assert.ok(id('recap.entry') && !id('recap.print'));
+  await tap('recap.toggle');
+  assert.ok(!id('recap.entry') && !id('recap.print'));
 });
 
 test('a new phone or a table without a reliable cutoff shows Recap', async t => {
@@ -647,14 +662,16 @@ test('a new phone or a table without a reliable cutoff shows Recap', async t => 
   assert.ok(state(id('recap.toggle')).expanded);
   const turn = game();
   turn.turnWindow = old.turnWindow;
+  recapLayout.room = 0;
   await render(play(turn));
-  assert.ok(state(id('recap.toggle')).expanded);
+  assert.ok(!state(id('recap.toggle')).expanded);
 });
 
 test('on a short large-text screen Hide and Show keep 44 point targets', async t => {
   Object.assign(screen, {width: 375, height: 667, fontScale: 1.35});
+  recapLayout.room = 0;
   const {id, tap} = await draw(t, play(game(plays)));
-  for (const expanded of [true, false]) {
+  for (const expanded of [false, true]) {
     assert.ok(native(id('recap.toggle')).style.minHeight >= 44);
     assert.equal(state(id('recap.toggle')).expanded, expanded);
     await tap('recap.toggle');
@@ -665,8 +682,9 @@ test('a refresh gaining a turn boundary for the first time does not prove contin
   const legacy = game();
   delete legacy.turnWindow;
   const {id, render} = await draw(t, play(legacy));
+  recapLayout.room = 0;
   await render(play(game(plays)));
-  assert.equal(state(id('recap.toggle')).expanded, true);
+  assert.ok(!state(id('recap.toggle')).expanded);
 });
 
 test('Recap and player tables keep distinct computer names without changing saved seats', async t => {
@@ -697,7 +715,9 @@ test('compact Recap shows every opponent action, with separate payments, changes
   const view = game([row('Sol played Mine', {actor: 'red', kind: 'card'}), row('Secret', {private: true, actor: 'green'}),
     ...Array.from({length: 25}, (_, i) => ({...action, history: {...action.history, action: String(i)}})),
     row('Luna passed', {kind: 'pass', actor: 'green'})]);
+  recapLayout.room = 0;
   const {id, get, tap, text} = await draw(t, play(view));
+  await tap('recap.toggle');
   const panel = id('recap.panel');
   assert.equal(panel.querySelectorAll('[data-id="recap.entry"]').length, 25);
   assert.doesNotMatch(text(panel), /Secret|passed|Sol played|Helion|Supply Drop|Since your last|\/gen/);
@@ -711,7 +731,7 @@ test('compact Recap shows every opponent action, with separate payments, changes
   assert.ok(!id('recap.entry'));
 });
 
-test('Hide follows this seat and turn across tabs and reopening, never another account or new turn', async t => {
+test('Show follows this seat and turn across tabs and reopening, never another account or new turn', async t => {
   const store = new Map<string, string>();
   const recapPreference = (key: string, value?: string) => {
     if (value !== undefined) store.set(key, value);
@@ -719,46 +739,49 @@ test('Hide follows this seat and turn across tabs and reopening, never another a
   };
   const view = game(plays);
   const node = (account = 'sol') => play(view, {recapPreference, account});
+  recapLayout.room = 0;
   const {id, tap, render} = await draw(t, node());
   const expanded = () => state(id('recap.toggle')).expanded;
   await tap('recap.toggle');
   await tap('tab.2');
   await tap('tab.0');
-  assert.equal(expanded(), false);
+  assert.equal(expanded(), true);
   await render(null);
   await render(node());
-  assert.equal(expanded(), false);
-  await render(node('other'));
   assert.equal(expanded(), true);
-  await render(node());
+  await render(node('other'));
   assert.equal(expanded(), false);
+  await render(node());
+  assert.equal(expanded(), true);
   view.turnWindow!.boundary = 'next';
   await render(node());
-  assert.equal(expanded(), true);
+  assert.equal(expanded(), false);
   await tap('recap.toggle');
   await tap('recap.toggle');
   await render(null);
   await render(node());
-  assert.equal(expanded(), true);
+  assert.equal(expanded(), false);
 });
 
-test('Hide persists on a first turn and reopens for new opponent activity on returning from Waiting', async t => {
+test('Show persists on a first turn and ends with new opponent activity on returning from Waiting', async t => {
   let saved: string | undefined;
   const recapPreference = (_: string, value?: string) => saved = value ?? saved;
   const initial = game(plays);
   initial.turnWindow!.scope = 'start';
   delete initial.turnWindow!.boundary;
+  recapLayout.room = 0;
   const {id, tap, render} = await draw(t, play(initial, {recapPreference}));
   await tap('recap.toggle');
   await render(null);
   await render(play(initial, {recapPreference}));
-  assert.ok(!id('recap.entry'));
+  assert.ok(id('recap.entry'));
   const waiting = game(plays, true);
   await render(play(waiting, {recapPreference}));
   await tap('recap.toggle');
+  await tap('recap.toggle');
   const fresh = game([...plays, row('Luna used Fish', {actor: 'green', kind: 'action'})]);
   await render(play(fresh, {recapPreference}));
-  assert.ok(id('recap.entry'));
+  assert.ok(!id('recap.entry'));
 });
 
 test('Hide expires when a pending opponent play gains public effects, including after reopening', async t => {
@@ -778,10 +801,14 @@ test('Hide expires when a pending opponent play gains public effects, including 
   await render(null);
   await render(resolved);
   assert.match(text(id('recap.entry')), /You.*-2/);
-  await tap('recap.toggle');
+  recapLayout.room = 0;
   await render(null);
   await render(resolved);
   assert.ok(!id('recap.entry'));
+  await tap('recap.toggle');
+  await render(null);
+  await render(resolved);
+  assert.ok(id('recap.entry'));
 });
 
 test('Recap shows the Research draw once and keeps a named draw', async t => {
@@ -791,8 +818,8 @@ test('Recap shows the Research draw once and keeps a named draw', async t => {
     row('Luna drew 2 card(s)', {actor: 'green', history: {...first, counted: true}}),
     row('Luna drew Mine', {actor: 'green', history: first}),
   ]);
-  const {id, text} = await draw(t, play(view));
-  assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Hide Recap, 1 action');
+  const {id, text, get} = await draw(t, play(view));
+  assert.ok(get('[aria-label="Recap, 1 action"]'));
   assert.match(text(id('recap.panel')), /Research.*\+2.*Drew Mine/);
   assert.doesNotMatch(text(id('recap.panel')), /2 card\(s\)/);
 });
@@ -880,7 +907,7 @@ test('World Government Advisor counts once and links its ocean once', async t =>
   ]);
   view.game.spaces[0].tileType = 1;
   const {id, text, tap, get} = await draw(t, play(view));
-  assert.equal(id('recap.toggle').getAttribute('aria-label'), 'Hide Recap, 1 action');
+  assert.ok(get('[aria-label="Recap, 1 action"]'));
   assert.equal(text(id('recap.panel')).split('E8').length, 2);
   assert.equal(id('recap.panel').querySelectorAll('[aria-label="Show ocean E8 on Mars"]').length, 1);
   await tap(get('[aria-label="Show ocean E8 on Mars"]'));
@@ -1098,7 +1125,9 @@ test('Recap reads newest players and actions first and keeps each action before 
     entry('green', 'three', 'Cost', true), entry('green', 'three', 'Gain', true),
   ]);
   view.players.push({...view.players[0], name: 'Mars', color: 'blue'});
+  recapLayout.room = 0;
   const {id, tap, text} = await draw(t, play(view));
+  await tap('recap.toggle');
   const sequence = () => Array.from(id('recap.panel').querySelectorAll<HTMLElement>('[data-id="recap.entry"]'), text);
   const expected = ['LunaLast', 'Cost', 'Gain', 'First', 'First outcome', 'MarsSecond'];
   assert.deepEqual(sequence(), expected);
@@ -1350,7 +1379,9 @@ test('a missing turn boundary starts after the last play, never a later passive 
   const passive = row('Sol gained 2 plants because of Arctic Algae', {actor: 'red', kind: 'change'});
   const view = game([before, mine, buy, passive, row('Sol passed', {actor: 'red', kind: 'pass', private: true})]);
   view.turnWindow = {...view.turnWindow!, scope: 'history', boundary: undefined};
+  recapLayout.room = 0;
   const {id, text, tap} = await draw(t, play(view));
+  await tap('recap.toggle');
   const panel = id('recap.panel');
   assert.doesNotMatch(text(panel), /Visible history|Generation|Convert|heat|Sol|card\(s\)/i);
   assert.match(text(panel), /LunaBought/);

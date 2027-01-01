@@ -45,6 +45,9 @@ export class Directory extends DurableObject {
   // Tables whose last move or computer retry was lost. The next one runs in small batches.
   careful = new Set();
 
+  // Finished games that still need a ranking for the list.
+  unranked = new Set();
+
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
@@ -438,6 +441,7 @@ export class Directory extends DurableObject {
       }
     }));
     const games = items.map(item => item.game);
+    this.rank(items.filter(item => item.unranked).map(item => item.game.id));
     for (const game of games) {
       if (!game.joined || game.offline) continue;
       lobby.joined.add(game.id);
@@ -505,6 +509,24 @@ export class Directory extends DurableObject {
     lobby.expires = now + 120000;
     this.lobbies.set(name, lobby);
     return lobby;
+  }
+
+  // Ranks games that ended before the list showed results, after the list was answered.
+  // One at a time, because reading a game takes the rules engine and a player can have many.
+  rank(ids) {
+    for (const id of ids) this.unranked.add(id);
+    if (this.unranked.size) this.ranking ??= this.rankAll().finally(() => {this.ranking = undefined;});
+  }
+
+  async rankAll() {
+    const ranked = [];
+    for (const id of this.unranked) {
+      try {
+        if (await this.table(id).rank()) ranked.push(id);
+      } catch { /* The next list asks again. */ }
+      this.unranked.delete(id);
+    }
+    for (const id of ranked) this.computerChanged(id);
   }
 
   computerChanged(id) {

@@ -34,7 +34,7 @@ import PlaySession from './PlaySession.tsx';
 import {afterScreen} from './afterScreen';
 import {Cover, Covered, LeftGame} from './cover';
 import type {NextGameOffer, NextGameRow} from './Play';
-import {confirmedWait, listed, nextGames, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
+import {confirmedWait, listed, nextGames, relisted, sourceTurn, sourceUpdate, stillWaiting} from './nextGame';
 import {checkNextGame} from './nextGameSwitch';
 import {previewRecovery} from './moveFlow';
 import {moveFeedback, type TimedFeedback} from './moveFeedback';
@@ -50,7 +50,7 @@ import {downloadUpdate} from './iosUpdates';
 
 const alertsDeniedMessage = 'Notifications are turned off for Terraformars in iPhone Settings. Allow them there to get turn notifications.';
 
-type Operation = 'read' | 'action' | 'alert' | 'switch';
+type Operation = 'read' | 'action' | 'retry' | 'alert' | 'switch';
 type Run = (job: (signal: AbortSignal) => Promise<void>, operation?: Operation) => Promise<void>;
 type Screen = 'friends' | 'home' | 'new' | 'settings' | 'game';
 
@@ -656,7 +656,9 @@ function AppContent({ready}: {ready: boolean}) {
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const [cycle, restart] = useReducer(n => n + 1, 0);
   const api = <T,>(path: string, body: object = {}, signal?: AbortSignal) => request<T>(token, path, body, signal);
-  function showView(id: string, next: PlayerView, {automatic = false, account = home?.name} = {}) {
+  function showView(id: string, next: PlayerView, {automatic = false, account = home?.name, known = game?.id === id ? shown.current : undefined}: {
+    automatic?: boolean; account?: string; known?: PlayerView;
+  } = {}) {
     const prior = attempts.current.get(id);
     attempts.current.delete(id);
     setUnconfirmed('');
@@ -672,6 +674,14 @@ function AppContent({ready}: {ready: boolean}) {
       setNotice(prev => automatic && prev && prev.decision === decisionKey(next) ? prev : undefined);
     }
     const key = account && tableKey(endpoint, account, id);
+
+    // The list must not tell of a turn that has passed when the player goes back to it.
+    const moved = !!known && known.marker !== next.marker;
+    setHome(prev => {
+      const row = prev?.games.find(table => table.id === id && table.joined);
+      const now = row && relisted(row, next, moved);
+      return prev && now !== row ? {...prev, games: prev.games.map(table => table === row && now ? now : table)} : prev;
+    });
     if (!setView(next, automatic)) setSavedTurn(key ? drafts.restore(key, next) : undefined);
     if (key && shown.current) kept.keep(key, shown.current);
     setDelayed(false);
@@ -750,10 +760,10 @@ function AppContent({ready}: {ready: boolean}) {
     setHome(await api<Home>('/home', {}, signal));
     setDelayed(false);
   };
-  function showJoined(g: Table, next: PlayerView, account: string) {
+  function showJoined(g: Table, next: PlayerView, account: string, known?: PlayerView) {
     setWait(undefined);
     setGame({...g, joined: true});
-    showView(g.id, next, {account});
+    showView(g.id, next, {account, known});
     setScreen('game');
   }
   const open = async (g: Table, account: string, signal: AbortSignal, known?: PlayerView) => {
@@ -767,7 +777,7 @@ function AppContent({ready}: {ready: boolean}) {
         const {view} = await api<{view?: PlayerView}>('/join', {id: g.id, view: true}, signal);
         if (view) return showJoined(g, view, account);
       }
-      showJoined(g, await requestView(token, g.id, known, signal), account);
+      showJoined(g, await requestView(token, g.id, known, signal), account, known);
     } catch (e) {
       // After the player left, the next screen has its own check.
       if (!signal.aborted) catchUp.current ||= check;
@@ -1475,7 +1485,7 @@ function AppContent({ready}: {ready: boolean}) {
                       });
                     });
                     if (next) showView(game.id, next);
-                  })} />
+                  }, 'retry')} />
                 </View>
               )}
             </> : undefined}
@@ -1510,6 +1520,7 @@ function AppContent({ready}: {ready: boolean}) {
             feedback={feedback}
             busy={busy}
             refreshing={reading}
+            answering={operation === 'action'}
             onSubmit={(action, title, accepted) => {
               if (!hasRequest(view) || !viewerSeat(view) || live.current !== source || delayed || failedRead.current || attempts.current.has(game.id)) return;
               return run(async signal => {
@@ -1634,7 +1645,7 @@ function AppContent({ready}: {ready: boolean}) {
                 create={() => startSetup()}
                 open={g => openListed(g, home.name)}
               >
-                {delayed && <View style={s.row}>
+                {delayed && <View style={[s.panel, s.row, {paddingVertical: 4}]}>
                   <Text accessibilityRole="alert" style={[s.text,{color:c.warning,flex:1}]}>Updates delayed</Text>
                   <Tool label="Retry" icon="refresh" onPress={refresh} disabled={busy}/>
                 </View>}

@@ -8,3 +8,4 @@ export {incompatible} from './checkpoint.mjs';
 export {advance} from './run-computers.mjs';
 export {newStrategyVersion} from './computer.mjs';
 export {GameLogs} from '../../src/server/routes/GameLogs.ts';
+export {finalRanking} from '../src/standings.ts';

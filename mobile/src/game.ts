@@ -305,6 +305,10 @@ export type Game = {
   milestones: Goal[];
   deckSize: number;
   discardPileSize: number;
+
+  // When the game was dealt and when it ended. Missing from older servers.
+  startedAt?: number;
+  endedAt?: number;
 };
 // `player` is the color of a player named after the start of the line.
 export type ActivityPart = {text:string; card?:string; icon?:string; player?:string};
@@ -367,6 +371,9 @@ export type PlayerView = {
   players: (PublicPlayer & {
     computer?: Difficulty;
     responseSummary?: {elapsedMs: number; responses: number};
+
+    // How long a player has taken so far, in a game that goes on. The wait that runs now began at `since`.
+    timeTaken?: {total: number; since?: number};
   })[];
   thisPlayer: PublicPlayer;
   waitingFor?: Prompt;
@@ -416,7 +423,7 @@ export function viewerSeat(view: PlayerView, player: PublicPlayer = view.thisPla
 }
 
 // Unlike turn order, the seat assigned at creation never rotates. Players only see turn order, so never show this number.
-const colors = ['red', 'green', 'yellow', 'blue', 'black'];
+export const colors = ['red', 'green', 'yellow', 'blue', 'black'];
 export const seatNumber = (color?: string) => colors.indexOf(color ?? '') + 1;
 
 // Mirror NewGameConfig. The server reads players[].first to set the first seat.

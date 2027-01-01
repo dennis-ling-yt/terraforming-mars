@@ -12,6 +12,10 @@ export function useCompact() {
   const {width, fontScale} = useWindowDimensions();
   return isCompact(width, fontScale);
 }
+
+// The fill of a panel, for what stands on the background picture without the room of one.
+export const solid = {backgroundColor: c.panel, borderColor: c.line, borderWidth: 1, borderRadius: layout.radius};
+
 export const styles = StyleSheet.create({
   page: {backgroundColor: c.bg, flex: 1},
   wrap: {width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', flex: 1},
@@ -53,11 +57,8 @@ export const styles = StyleSheet.create({
     fontSize: size.head,
   },
   panel: {
+    ...solid,
     padding: 17,
-    backgroundColor: c.panel,
-    borderColor: c.line,
-    borderWidth: 1,
-    borderRadius: layout.radius,
     gap: 10,
   },
   hero: {minHeight: 122, justifyContent: 'flex-end'},

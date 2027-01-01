@@ -24,6 +24,8 @@ test('beta gates signup atomically, persists accounts and revokes sessions', asy
   await service.restart();
   assert.equal((await send('signup',{...user, invite})).status,403);
   assert.equal((await send('home',{},token,{origin:'https://example.com'})).status,403);
+  const local = await send('home',{},token,{origin:'http://127.0.0.1:8090'});
+  assert.equal(local.headers.get('access-control-expose-headers'),'Date');
   const home = await (await send('home',{},token)).json();
   assert.equal(home.beta,true);
   assert.equal(home.pilot,false);

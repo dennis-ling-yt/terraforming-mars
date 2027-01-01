@@ -1,6 +1,6 @@
 import React, {useContext, useState} from 'react';
 import {Text, TextInput, View} from './Phone';
-import {Keyboard, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {Keyboard, Platform, StyleSheet, useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {guardNextPress} from './turnDraft';
 import {FilterFocus, useDetailFocus} from './CardRow';
@@ -10,8 +10,7 @@ import {same} from './same';
 import {keepTouch} from './gameSwipes';
 import {BoardIcon} from './GameIcon';
 import {Control} from './UI';
-import {useMeasured} from './useMeasured';
-import {evenPages, useRowStops} from './Players';
+import {contentWidth} from './presentation';
 import {FilterSheet, type Close} from './FilterSheet';
 import type {GridAnchor, GridScroll, ListHeight} from './Mosaic';
 import {defaults, toggleTag, type CardGroup, type Filters, type filterCards} from './filterCards';
@@ -42,64 +41,84 @@ type Props = {
 type Panel = 'sort' | 'actions' | 'search';
 const label = (id: string) => id === 'event' ? 'Event' : tags[id]?.label ?? id;
 
-const TagRow = React.memo(function TagRow({choices, counts, boardTotals, filters, change}: Pick<Props, 'choices' | 'boardTotals' | 'filters' | 'change'> & {
+// The widest digit of the display font, and the word Playable, as shares of the font size.
+const digit = 0.63;
+const playableWord = 3.75;
+const iconSize = 19;
+const iconGap = 3;
+
+/* Places tags of these widths with one gap between them, on the line of the icons if all of them fit there.
+ * Tags that need more than one line stand in even columns, and the icons stand beside the last of them if they fit. */
+function tagLines(sizes: Array<number>, room: number, icons: number, least: number, most: number) {
+  const count = sizes.length;
+  const total = sizes.reduce((sum, width) => sum + width, 0);
+  let gap = (room - icons - total) / (count - 0.5);
+  let columns = count;
+  let cells = sizes;
+  const alone = !icons || gap < least;
+  if (alone) {
+    gap = (room - total) / (count - 1 || 1);
+    most = layout.tap;
+  }
+  if (gap < least) {
+    const widest = Math.max(...sizes);
+    const spread = () => (room - widest) / (columns - 1 || 1);
+    columns = Math.max(1, Math.floor((room + least) / (widest + least)));
+    const lines = Math.ceil(count / columns);
+    const rest = count - (lines - 1) * columns;
+
+    // Without the icons, a few tags left over would look lost on a line of their own.
+    if (!icons || rest * spread() + icons > room) columns = Math.ceil(count / lines);
+    gap = spread() - widest;
+    cells = sizes.map(() => widest);
+  }
+  const half = Math.max(0, Math.min(gap, most)) / 2;
+
+  // Half of each gap belongs to the tag on either side of it. What a full line leaves over stays empty, or the next tag would move up.
+  return cells.map((width, i) => {
+    const paddingLeft = i % columns ? half : 0;
+    const last = alone && i % columns === columns - 1;
+    const marginRight = last && i < count - 1 ? Math.max(0, room - columns * (width + 2 * half) + 2 * half) : 0;
+    return {paddingLeft, width: paddingLeft + width + (last ? 0 : half), marginRight};
+  });
+}
+
+const TagRow = React.memo(function TagRow({choices, counts, printed, room, icons, boardTotals, filters, change}: Pick<Props, 'choices' | 'boardTotals' | 'filters' | 'change'> & {
   counts: Record<string, number | undefined>;
+  // Counts before any filter, so that a filter never changes a width.
+  printed: Record<string, number | undefined>;
+  room: number;
+  icons: number;
 }) {
   // A Board can earn tags with no printed card to filter, or show two symbols on one card.
   const extra = boardTotals ? Object.keys(boardTotals).filter(tag => boardTotals[tag] > 0 && !choices.includes(tag)) : [];
-
-  // The chosen tags explain which cards are missing, so they come first and stay in view.
-  const keys = [...new Set([...filters.tags.filter(tag => choices.includes(tag)), ...choices]), ...extra];
+  const keys = [...choices, ...extra];
   const {width, fontScale} = useWindowDimensions();
-  const place = ['tags', width, fontScale, !!boardTotals].join('/');
-  const [available, setAvailable] = useMeasured(place, 0);
-  const [widths, setWidths] = useMeasured<Record<string, number>>(place + '/widths', {});
   const scale = phoneScale(width);
-  const gap = s.tags.gap;
-  const sizes = keys.map(tag => widths[tag] ?? layout.tap);
-  const overflow = available > 0 && sizes.reduce((sum, w) => sum + w + gap, -gap) > available;
-  const viewport = available - (overflow ? size.head : 0);
-  const pages = evenPages(keys, widths, overflow ? viewport : 0, gap);
-  const {scroll, focus, blur, move} = useRowStops(viewport, overflow && !pages ? null : pages);
-  const latest = filters.tags.at(-1);
-  const previous = React.useRef<string[]>([]);
-  React.useLayoutEffect(() => {
-    if (!available || overflow && !pages) return;
-    const target = latest && !previous.current.includes(latest) ? pages?.targets[latest] : undefined;
-    previous.current = filters.tags;
-    if (target !== undefined) move(target);
-  }, [latest, filters.tags, available, overflow, pages]);
-  return <View style={{flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: Math.max(layout.tap, ...sizes) + size.head}}
-    onTouchStart={keepTouch} onLayout={event => setAvailable(event.nativeEvent.layout.width)}>
-    <ScrollView horizontal testID="filters.tagRow" {...scroll} style={{flex: 1}} contentContainerStyle={s.tags}
-      keyboardShouldPersistTaps="handled" onTouchStart={keepTouch} showsHorizontalScrollIndicator={false} scrollsToTop={false}>
-      {keys.map(tag => {
-        const n = (boardTotals ?? counts)[tag] ?? 0;
-        const disabled = extra.includes(tag);
-        const selected = filters.tags.includes(tag);
-        return <Control key={tag} testID={'filters.tag.' + tag} accessibilityRole="button"
-          style={[s.icon, pages?.styles[tag]]}
-          disabled={disabled}
-          accessibilityLabel={boardTotals ? label(tag) + ' ×' + n : label(tag) + ', ' + n + (n === 1 ? ' card' : ' cards')}
-          accessibilityHint={disabled ? 'Board total only' : 'Toggle filter by printed tag'}
-          accessibilityState={{selected}}
-          onLayout={event => {
-            const width = event.nativeEvent.layout.width;
-            setWidths(prev => prev[tag] === width ? prev : {...prev, [tag]: width});
-          }}
-          onFocus={event => focus(tag, typeof event.currentTarget === 'number' ? undefined : event.currentTarget)}
-          onBlur={blur}
-          onPress={disabled ? undefined : guardNextPress(() => change({...filters, tags: toggleTag(filters.tags, tag)}))}>
-          <BoardIcon name={'tag-' + tag} size={19 * scale} />
-          <Text style={[type.strong, selected && {color: c.cyan}]}>{n}</Text>
-          {selected && <Ionicons accessible={false} name="checkmark" size={14} allowFontScaling={false} color={c.cyan} />}
-        </Control>;
-      })}
-    </ScrollView>
-    {overflow && <View aria-hidden pointerEvents="none" style={{width: size.head}}>
-      <Ionicons name="swap-horizontal" size={size.head} allowFontScaling={false} color={c.muted} />
-    </View>}
-  </View>;
+  const count = (tag: string) => (boardTotals ?? counts)[tag] ?? 0;
+  const sizes = keys.map(tag => iconSize * scale + iconGap +
+    String(Math.max(count(tag), !boardTotals && printed[tag] || 0)).length * digit * type.strong.fontSize * scale * fontScale);
+
+  // Rounding may not push the last column to the next line.
+  const cells = tagLines(sizes, room - 0.5, icons, 8 * scale, 14 * scale);
+  return keys.map((tag, i) => {
+    const n = count(tag);
+    const disabled = extra.includes(tag);
+    const selected = filters.tags.includes(tag);
+    return <Control key={tag} testID={'filters.tag.' + tag} accessibilityRole="button"
+      style={[s.icon, s.tag, cells[i]]}
+      disabled={disabled}
+      accessibilityLabel={boardTotals ? label(tag) + ' ×' + n : label(tag) + ', ' + n + (n === 1 ? ' card' : ' cards')}
+      accessibilityHint={disabled ? 'Board total only' : 'Toggle filter by printed tag'}
+      accessibilityState={{selected}}
+      onPress={disabled ? undefined : guardNextPress(() => change({...filters, tags: toggleTag(filters.tags, tag)}))}>
+      <BoardIcon name={'tag-' + tag} size={iconSize * scale} />
+      <Text style={[type.strong, selected && {color: c.cyan}]}>{n}</Text>
+      {selected && <View pointerEvents="none" style={[s.chosen, {left: cells[i].paddingLeft, width: sizes[i]}]}>
+        <Ionicons accessible={false} name="checkmark" size={12} allowFontScaling={false} color={c.cyan} />
+      </View>}
+    </Control>;
+  });
 }, same);
 
 export function CardFilters({mode, groupsLabel = '', filters, handOffer, change, result, total, choices, eligible, actions, sortable = true, rival, heading, boardTotals, scroll}: Props) {
@@ -109,6 +128,9 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const noun = board ? 'board cards' : 'projects';
   const {width, height, fontScale} = useWindowDimensions();
   const [panel, setPanel] = useState<Panel>();
+
+  // Only a browser whose scrollbar takes width leaves less room than the window tells.
+  const [measured, setMeasured] = useState<number>();
   const covered = useCovered();
   const cover = useContext(CurrentCover);
   const fallback = useContext(FilterFocus);
@@ -284,12 +306,20 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const searched = !!query.trim() || (compact && order !== (handOffer ? 'type' : 'original'));
   const shown = editing && !board && query.trim()
     ? choices.filter(tag => filters.tags.includes(tag) || result.counts.has(tag)) : choices;
-  const tagRow = (!!shown.length || boardTotals && Object.values(boardTotals).some(n => n > 0)) && <React.Fragment key="tags">
-    {board && <Text style={type.small}>{editing || heading ? 'Board totals' : 'Totals'}</Text>}
-    <TagRow choices={shown} counts={Object.fromEntries(shown.map(tag => [tag, result.counts.get(tag)]))} {...{boardTotals, filters, change}} />
-  </React.Fragment>;
+  const showReady = hand || eligible || readyOn;
+
+  const room = Math.min(contentWidth(width), measured ?? Infinity);
+
+  // The room the icons take on a line with tags. Above a title they share none. It stays during a search, so no tag moves.
+  const text = phoneScale(width) * fontScale;
+  const icons = heading ? 0 : layout.tap * (1 + Number(actions) + Number(sortable && !compact)) +
+    (showReady ? Math.max(layout.tap, iconSize + 2 * iconGap + String(total).length * digit * size.small * text +
+      (picker ? playableWord * type.strong.fontSize * text : 0)) : 0);
+  const tagRow = (!!shown.length || boardTotals && Object.values(boardTotals).some(n => n > 0)) &&
+    <TagRow key="tags" choices={shown} counts={Object.fromEntries(shown.map(tag => [tag, result.counts.get(tag)]))}
+      printed={Object.fromEntries(result.printed)} {...{room, icons, boardTotals, filters, change}} />;
   const tools = (
-    <View key="tools" style={editing ? [s.search, Platform.OS === 'web' && !focused && {borderColor: c.controlEdge}] : s.icons} onTouchStart={editing ? keepTouch : undefined}>
+    <View key="tools" style={editing ? [s.search, !!tagRow && {marginBottom: layout.gap}, Platform.OS === 'web' && !focused && {borderColor: c.controlEdge}] : s.icons} onTouchStart={editing ? keepTouch : undefined}>
       {editing && <TextInput ref={field} onLayout={reveal} testID="filters.query"
         onFocus={Platform.OS === 'web' ? () => {setFocused(true); reveal();} : reveal}
         onBlur={Platform.OS === 'web' ? () => setFocused(false) : undefined}
@@ -304,11 +334,11 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
         })}>
         <Ionicons name="close-circle" size={18} color={c.muted} />
       </Control>}
-      {!editing && (hand || eligible || readyOn) && <Control testID="filters.ready" accessibilityRole="button"
+      {!editing && showReady && <Control testID="filters.ready" accessibilityRole="button"
         accessibilityLabel={playable} disabled={unavailable} accessibilityState={{selected: readyOn, disabled: unavailable}}
         style={s.icon}
         onPress={() => change({...filters, group: readyOn ? 'all' : 'ready'})}>
-        <Ionicons name={readyOn ? 'checkmark-circle' : 'checkmark-circle-outline'} size={19}
+        <Ionicons name={readyOn ? 'checkmark-circle' : 'checkmark-circle-outline'} size={iconSize}
           color={unavailable ? c.muted : c.revision} />
         {picker && <Text style={type.strong}>Playable</Text>}
         {eligible && <Text style={[type.small, {fontVariant: ['tabular-nums']}]}>{digits}</Text>}
@@ -335,9 +365,9 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   return (
     <View style={s.wrap}>
       {/* The tags move below the search field without being drawn again. */}
-      <View style={[s.row, editing ? {rowGap: s.wrap.gap} : !!heading && {rowGap: s.wrap.gap / 2}]} testID={board ? 'board.tags' : undefined}>
+      <View style={s.line} testID="filters.tagRow" onLayout={Platform.OS === 'web' ? event => setMeasured(event.nativeEvent.layout.width || undefined) : undefined}>
         {editing ? [tools, tagRow] : [tagRow,
-          heading && tagRow && <View key="break" style={{width: '100%'}} />,
+          heading && tagRow && <View key="break" style={{width: '100%', height: layout.gap}} />,
           heading && <React.Fragment key="heading">{heading}</React.Fragment>, tools]}
       </View>
       {(editing || board || !filtered) && count}
@@ -394,9 +424,11 @@ const s = StyleSheet.create({
   wrap: {gap: layout.gap},
   live: {position: 'absolute', width: 1, height: 1, overflow: 'hidden', color: 'transparent'},
   row: {flexDirection: 'row', flexWrap: 'wrap', gap: 5, alignItems: 'center'},
-  tags: {gap: 4, alignItems: 'center'},
+  line: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center'},
   icons: {flexDirection: 'row', flexWrap: 'wrap', marginLeft: 'auto'},
-  icon: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3},
+  icon: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: iconGap},
+  tag: {minWidth: 0, justifyContent: 'flex-start'},
+  chosen: {position: 'absolute', bottom: 0, alignItems: 'center'},
   grow: {flexGrow: 1, flexShrink: 1},
   shrink: {flexShrink: 1},
   tool: {maxWidth: '100%', paddingHorizontal: 8, paddingVertical: 5,

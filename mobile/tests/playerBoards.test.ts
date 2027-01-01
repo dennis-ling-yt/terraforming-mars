@@ -35,7 +35,7 @@ test('All compares public counts, sorts numeric values with stable ties, and vis
   let picked: PublicPlayer | undefined;
   const {main, id, tap, text} = await draw(t, h(AllPlayers, {view, select: p => {picked = p;}}));
   const seats = view.players.map(p => p.color);
-  assert.deepEqual(order(main), [...seats, ...seats]);
+  assert.deepEqual(order(main), seats);
   assert.match(label(id('comparison.row.blue')), /Luna.*Active.*Cards in hand 3.*Projects played 1/);
   assert.ok(id('comparison.row.black').querySelector('[data-id="seat.check"]'));
   assert.doesNotMatch(text(id('comparison.row.black')), /Passed/);
@@ -43,7 +43,7 @@ test('All compares public counts, sorts numeric values with stable ties, and vis
   await tap('comparison.sort.tr');
   assert.equal(order(main)[0], 'black');
   await tap('comparison.reset');
-  assert.deepEqual(order(main), [...seats, ...seats]);
+  assert.deepEqual(order(main), seats);
   await tap('comparison.resources');
   assert.ok(!id('comparison.stock') && !id('comparison.production'));
   assert.equal(text(id('comparison.yellow.steel')), '10+5');
@@ -106,11 +106,8 @@ test('private scores are absent from headers, player labels, and sort order afte
   assert.match(label(id('comparison.row.yellow')), /Victory points 44/);
   await render(page('yours'));
   assert.deepEqual(order(main), view.players.map(p => p.color));
-  assert.match(label(id('comparison.row.red')), /Victory points 40/);
-  assert.match(label(id('comparison.row.yellow')), /Victory points Hidden/);
-  assert.doesNotMatch(main.innerHTML, /Victory points 4[1-4]|44 VP/);
-  await tap('comparison.sort.vp');
-  assert.deepEqual(order(main), view.players.map(p => p.color));
+  assert.ok(!id('comparison.sort.vp'));
+  assert.doesNotMatch(main.innerHTML, /Victory points|44 VP|Restore turn order/);
   await render(page('yours', 'end'));
   assert.ok(id('comparison.sort.vp'));
   assert.match(label(id('comparison.row.yellow')), /Victory points 44/);
@@ -120,7 +117,7 @@ test('a rival named You stays distinct from the owner in All and in the switcher
   const view = game();
   view.players[1].name = 'You';
   const {id, text, render, tap} = await draw(t, h(AllPlayers, {view, select() {}}));
-  assert.match(text(id('comparison.row.blue')), /^2 You/);
+  assert.match(text(id('comparison.row.blue')), /^Player “You”/);
   assert.match(label(id('comparison.row.blue')), /Player “You”/);
   await render(h(PlayerSwitcher, {view, select() {}}));
   await tap('players.menu');
@@ -228,12 +225,13 @@ test('Back to Players restores the comparison after a stock visit and a new deci
   assert.ok(Reflect.get(native(id('comparison.resources')), 'accessibilityState').selected);
   assert.ok(Reflect.get(native(id('comparison.sort.steel')), 'accessibilityState').selected);
   assert.equal(order(main)[0], 'yellow');
+  await tap('tab.2');
   await tap('tab.4');
   assert.ok(Reflect.get(native(id('comparison.overview')), 'accessibilityState').selected);
   assert.deepEqual(order(main), view.players.map(player => player.color));
 });
 
-test('Players tab always opens All on Overview, including a second tap and after a board visit', async t => {
+test('Players always opens from another tab with All on Overview, also after a board visit', async t => {
   const {tap, id, main} = await draw(t, session(table()));
   for (const leave of ['comparison.tags', 'comparison.row.blue', 'tab.2']) {
     await tap('tab.4');
@@ -241,6 +239,7 @@ test('Players tab always opens All on Overview, including a second tap and after
     assert.ok(Reflect.get(native(id('comparison.overview')), 'accessibilityState').selected);
     assert.equal(main.querySelectorAll('[data-id="comparison"]').length, 1);
     await tap(leave);
+    await tap('tab.2');
   }
 });
 
@@ -271,7 +270,7 @@ test('Players keeps personal stock and restores each search through a turn chang
   assert.ok(luna('filters.remove.query') && luna('details.Fish') && !luna('details.Mine'));
   assert.match(text(), /Luna.*29 TR/);
   await tap('players.all');
-  assert.equal(Reflect.get(native(id('comparison.sort.vp')), 'disabled'), true);
+  assert.ok(!id('comparison.sort.vp'));
   await tap('comparison.row.green');
   assert.ok(id('details.Birds'));
 });
@@ -327,7 +326,7 @@ test('opening cards start expanded, stay separate when sorted and collapse per p
   assert.equal(text(luna('board.opening')), 'Inventrix · 2 PreludesHide cards');
   const opening = ['Inventrix', 'Donation', 'Supply Drop'];
   function checkOrder() {
-    const played = luna('board.tags');
+    const played = luna('filters.tagRow');
     assert.match(text(played), /Played · 1/);
     for (const name of opening) {
       assert.ok(luna('details.' + name).compareDocumentPosition(played) & window.Node.DOCUMENT_POSITION_FOLLOWING);
@@ -491,6 +490,7 @@ test('accessibility text keeps full labels and a focusable scrolling row', async
 
 test('comparison reserves the player column after sizing every numeric header and matching cell', async t => {
   const view = game();
+  view.game.gameOptions.showVP = 'all';
   view.players[1].name = 'martian_researcher_1';
   view.players[2].name = 'martian_researcher_2';
   const page = () => h(AllPlayers, {view, select() {}});

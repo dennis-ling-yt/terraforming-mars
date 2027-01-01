@@ -9,7 +9,7 @@ import {cardName, fullName, namedPlayerByColor, boardKey, boardSeat, hasRequest,
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
 import {TabBar, tabBarHeight, tabs} from './TabBar';
-import {tabGap, TabViewport} from './TabViewport.tsx';
+import {TabLists, TabScroll, tabGap, TabViewport} from './TabViewport.tsx';
 import {GameSwipes, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
 import {Covered, useCover, useCovered, useLatest, useUntilLeft} from './cover';
 import {same} from './same';
@@ -26,7 +26,7 @@ import {opponents, presentRows} from './activitySummary';
 import ActivityLine from './ActivityLine';
 import {newestFirst} from './activityGroups';
 import {ProductionIcon} from './CardFace';
-import TurnRecap, {groupedLine, RecapHeading} from './TurnRecap';
+import TurnRecap, {groupedLine, heightOf, RecapHeading, type RecapRoom} from './TurnRecap';
 import {buttonTitle} from './buttonTitle';
 import {plainWords} from './promptWords';
 import type {RecapState} from './PlaySession';
@@ -95,6 +95,9 @@ type Props = {
   onRematch: () => void;
   delayed?: boolean;
   refreshing?: boolean;
+
+  // True while this player's answer is on its way.
+  answering?: boolean;
   title: string;
   placement?: PlacementLink;
   clearPlacement: () => void;
@@ -206,14 +209,14 @@ const Board = React.memo(function Board({view, player, roster, active, refresh, 
   if (!visited) setVisited(true);
   return (
     <Layer hidden={!visible}>
-      <ScrollView testID={'board.' + player.color} {...refresh('board.' + key, active && visible, drag)}
+      <TabScroll testID={'board.' + player.color} anchor={state.anchor} {...refresh('board.' + key, active && visible, drag)}
         style={s.grow} ref={ref} keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'} contentContainerStyle={[s.browse, {minHeight, paddingTop: roster ? 6 : 0, paddingBottom: inset}]}>
         <BoardSummary view={view} player={player} roster={roster} hidden={finding} showTotals={!player.tableau.length} />
         <CardList view={view} cards={player.tableau} mode="played" player={player} roster={roster} draft={draft}
           scroll={scroll} onChoose={own && !roster ? onChoose : undefined} boardState={state} />
         {!player.tableau.length && <Text style={s.body}>{own ? 'Cards you play will appear here.' : 'No cards played yet.'}</Text>}
-      </ScrollView>
+      </TabScroll>
     </Layer>
   );
 });
@@ -227,7 +230,7 @@ function PublicCards({view, active, clearance, refresh, back}: Pick<Browse, 'vie
 }) {
   const [show, setShow] = useState(false);
   const roster = view.players.length > 0;
-  return <ScrollView {...refresh('cards.public', active)} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
+  return <TabScroll {...refresh('cards.public', active)} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
     <Text style={type.heading}>{roster ? 'Hand unavailable' : 'Cards unavailable'}</Text>
     <Revision testID="cards.return" label="Return to Turn" onPress={back} />
     {roster && <Revision testID="cards.side.board" label="Board" onPress={() => setShow(true)} />}
@@ -237,7 +240,7 @@ function PublicCards({view, active, clearance, refresh, back}: Pick<Browse, 'vie
         <CardRows rows={player.tableau.map(card => ({card, played: true}))} />
       </View>)}
     </>}
-  </ScrollView>;
+  </TabScroll>;
 }
 
 const PlayerCards = React.memo(function PlayerCards({side, setSide, browsing, back, feedback, decision, ...props}: Browse & {
@@ -286,7 +289,7 @@ const PlayerCards = React.memo(function PlayerCards({side, setSide, browsing, ba
       {!showHand && !finding && controls}
       <View style={s.grow}>
         <Layer hidden={!showHand}>
-          <ScrollView testID="cards.scroll" {...refresh('cards.hand', active && showHand, drag)} style={s.grow}
+          <TabScroll testID="cards.scroll" anchor={anchor} {...refresh('cards.hand', active && showHand, drag)} style={s.grow}
             ref={ref}
             onLayout={event => setHeight(event.nativeEvent.layout.height)}
             contentContainerStyle={{minHeight, paddingBottom: inset}} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}>
@@ -301,7 +304,7 @@ const PlayerCards = React.memo(function PlayerCards({side, setSide, browsing, ba
                 <Revision testID="cards.return" label="Return to Turn" onPress={back} />
               </> : <Text style={s.body}>No cards in hand.</Text>)}
             </View>
-          </ScrollView>
+          </TabScroll>
         </Layer>
         {[view.thisPlayer, ...view.players.filter(p => !viewerSeat(view, p) && boardSeat(view, boardKey(p)))].map(seat => (
           <Board key={boardKey(seat)} {...props} player={seat} roster={!viewerSeat(view, seat) || props.roster && own}
@@ -468,7 +471,8 @@ function Opening({view, prompt, draft, budget, onChange, parts}: OpeningProps & 
   );
 }
 
-const Recap = React.memo(function Recap({view, recap, compact, hidden, onActivity}: Pick<Props, 'view' | 'recap'> & {compact?: boolean; hidden?: boolean; onActivity?: () => void}) {
+const Recap = React.memo(function Recap({view, recap, compact, hidden, onActivity, ...turn}: Pick<Props, 'view' | 'recap'> &
+  Pick<React.ComponentProps<typeof TurnRecap>, 'room' | 'held' | 'tight' | 'onFold'> & {compact?: boolean; hidden?: boolean; onActivity?: () => void}) {
   const {phase, generation} = view.game;
   if (!viewerSeat(view) || phase === 'end' || phase === 'initial_drafting') return null;
   const drafting = !!draftPrompt(view) || view.waitingFor?.type === 'rankPack';
@@ -478,7 +482,7 @@ const Recap = React.memo(function Recap({view, recap, compact, hidden, onActivit
   const release = view.version?.slice(0, 8);
   return <Covered value={!!hidden}>
     {!drafting && view.turnWindow && recap
-      ? <TurnRecap key={recap.reset + ':' + release} {...recap} view={view} hidden={hidden} />
+      ? <TurnRecap key={recap.reset + ':' + release} {...recap} {...turn} view={view} hidden={hidden} />
       : <PreviewRecap key={release} compact={compact} view={view} locate={recap?.locate} hidden={hidden} drafting={drafting} onActivity={onActivity} />}
   </Covered>;
 }, same);
@@ -506,7 +510,7 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   const count = grouped ? new Set(entries.map(e => e.history?.actor + ':' + e.history?.action)).size : entries.length;
   return (
     <View collapsable={false} style={[{width: '100%'}, hidden && s.hidden]}>
-      <RecapHeading count={count} ungrouped={!grouped} expanded={expanded} toggle={() => setExpanded(!expanded)} />
+      <RecapHeading count={count} ungrouped={!grouped} mode={expanded ? 'full' : 'line'} toggle={() => setExpanded(!expanded)} />
       {expanded && (
         <>
           {!drafting && <Text style={type.small}>Recent activity</Text>}
@@ -580,7 +584,7 @@ function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedActio
   refresh: Refresh; active: boolean; clearance: number;
 }) {
   return (
-    <ScrollView testID="unconfirmed.scroll" {...refresh('unconfirmed', active)}
+    <TabScroll testID="unconfirmed.scroll" {...refresh('unconfirmed', active)}
       style={s.grow} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
       <View style={s.panel} accessibilityRole="alert">
         <Ionicons name="cloud-offline-outline" size={30} color={c.warning} />
@@ -590,7 +594,7 @@ function Unconfirmed({refresh, active, notice, busy, confirmMove, attemptedActio
         <Button label="Check move" testID="turn.refresh" icon="refresh-outline" onPress={guardNextPress(confirmMove)} disabled={busy} />
       </View>
       {notice}
-    </ScrollView>
+    </TabScroll>
   );
 }
 
@@ -731,9 +735,30 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const stackedMenu = choosingAction && fontScale > 1.5;
   const inlineRecap = stackedMenu && fontScale > 2.5;
 
-  // The recap's tap area already spaces its one line, so all seven actions and Pass fit a short screen.
+  // The tap area at the end of Recap already spaces it, so all seven actions and Pass fit a short screen.
   const shortMenu = choosingAction && height < 700;
-  const closeMenu = stackedMenu || shortMenu && !!recap?.closed;
+  const closeMenu = stackedMenu || shortMenu && !!recap && !recap.empty;
+  const area = useRef<React.ComponentRef<typeof View>>(null);
+  const recapRoom = React.useMemo<RecapRoom>(() => ({area, page: origin}), []);
+  const checkRoom = () => recapRoom.check?.(active);
+
+  // The page is attached after Recap inside it has looked for it.
+  React.useLayoutEffect(checkRoom);
+
+  // Folding Recap shortens the page. From its heading the page stays where it is, and from its end the page returns to the top.
+  const [held, hold] = useState(0);
+  const toTop = useRef(false);
+  const onFold = useLatest((fromEnd: boolean) => {
+    toTop.current = fromEnd;
+    hold(!fromEnd && anchor.offset > 0 ? anchor.offset + heightOf(scroller.current) : 0);
+  });
+  React.useLayoutEffect(() => {
+    if (!toTop.current) return;
+    toTop.current = false;
+    anchor.offset = 0;
+    scroller.current?.scrollTo?.({y: 0, animated: false});
+    if (Platform.OS === 'ios' && heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
+  }, [recap?.full]);
   React.useLayoutEffect(() => {
     if (review || edit.current === undefined) return;
     if (edit.current > 0) focusPart(edit.current);
@@ -776,6 +801,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
     }
   }, [decision, drafting, anchor]);
   React.useLayoutEffect(toForm, [draft.index]);
+  const leastHeight = Math.max(revealHeight, choosingAction ? held : 0);
   const heading = useRef<React.ComponentRef<typeof Text>>(null);
   const projectTitle = useRef<React.ComponentRef<typeof View>>(null);
   const pickerHeading = !project && draft.index !== undefined && (choosingSpace || picked) ? projectTitle : undefined;
@@ -807,7 +833,8 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const fee = choice.prompt.type === 'payment' && choice.prompt !== prompt ? choice.prompt : undefined;
   const serverTitle = offer?.label ?? questionTitle(prompt, view);
   const promptTitle = !serverTitle || drafting && /\$\{\d+\}/.test(serverTitle) ? 'Your turn' : serverTitle;
-  const recapPanel = <Recap key="recap" compact={stackedMenu || !choosingAction} view={view} recap={recap} hidden={payable || choosingSpace || picked} onActivity={onActivity} />;
+  const recapPanel = <Recap key="recap" compact={stackedMenu || !choosingAction} view={view} recap={recap} hidden={payable || choosingSpace || picked} onActivity={onActivity}
+    room={menu ? recapRoom : undefined} held={sheet} tight={closeMenu} onFold={onFold} />;
   const question = (
     <>
       {prompt.sourceCard && !choosingSpace && !amountOnly(prompt, view) &&
@@ -842,14 +869,16 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
         <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} disabled={busy} label={cancel.label} onChange={cancel.back} onTitle={onTitle} />
       </View>}
       <View style={[s.grow, singlePage && {marginBottom: clearance}]}>
-        {review && budget && <ScrollView testID="opening.review" {...refresh('turn' + step, active && !reference)}
+        {menu && <View ref={area} testID="recap.area" collapsable={false} pointerEvents="none" onLayout={checkRoom}
+          style={[StyleSheet.absoluteFill, !!overlay && {bottom: noticeHeight}]} />}
+        {review && budget && <TabScroll testID="opening.review" {...refresh('turn' + step, active && !reference)}
           contentContainerStyle={content} style={s.grow}>
           <OpeningReview prompt={prompt} draft={draft} budget={budget} go={setStep} />
-        </ScrollView>}
+        </TabScroll>}
         <Layer hidden={swapped || review}>
-          <ScrollView testID="turn.scroll" ref={scroller} {...refresh('turn0', active && !swapped && !review && !reference, {onScroll: e => {
+          <TabScroll testID="turn.scroll" ref={scroller} anchor={anchor} {...refresh('turn0', active && !swapped && !review && !reference, {onScroll: e => {
             const y = e.nativeEvent.contentOffset.y;
-            if (Platform.OS === 'ios' && (y < 0) !== (anchor.offset < 0)) setReturning(y < 0);
+            if (Platform.OS === 'ios') setReturning(y < 0);
 
             // Removing the warning's space while it is in view would clamp the scroll offset.
             if (covered || keepSpace) {
@@ -857,14 +886,15 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
               setKeepSpace(y > 0 && y + layoutMeasurement.height > contentSize.height - noticeHeight);
             }
             setListScrolled(y !== 0);
+            if (y <= 0) hold(0);
             anchor.offset = y;
           }})}
-            contentContainerStyle={[...content, finding && {paddingTop: 0}, {minHeight: typeof minHeight === 'number' ? Math.max(minHeight, revealHeight) : `max(${minHeight}, ${revealHeight}px)` as ListHeight}]}
+            contentContainerStyle={[...content, finding && {paddingTop: 0}, {minHeight: typeof minHeight === 'number' ? Math.max(minHeight, leastHeight) : `max(${minHeight}, ${leastHeight}px)` as ListHeight}]}
             onLayout={e => setViewport(e.nativeEvent.layout.height)}
             keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
             style={s.grow}>
             <ChosenCard value={chosenCard}>
-              <View key={decision} ref={origin} collapsable={false} style={drafting ? {gap: 22} : closeMenu ? {gap: 4} : s.section}>
+              <View key={decision} ref={origin} testID="turn.page" collapsable={false} style={drafting ? {gap: 22} : closeMenu ? {gap: 4} : s.section}>
                 {budget ? (
                   <Opening view={view} prompt={prompt} draft={draft} budget={budget} onChange={setDraft} parts={parts.current} />
                 ) : (
@@ -880,7 +910,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
                         {recapPanel}
                       </View>
                     )}
-                    <View ref={form} collapsable={false} style={draftSpacing}>
+                    <View ref={form} collapsable={false} style={draftSpacing} onLayout={checkRoom}>
                       <GridPending value={drafting ? setPreparing : undefined}>
                         <PlayForm pickerHeading={pickerHeading} partRefs={parts.current} view={view} prompt={prompt} draft={draft} onChange={setDraft} pinned
                           scroll={scroll} handByType={handByType} choicePinned={!!chosen || !!project || (finding && !!pickerHeading)}
@@ -896,10 +926,10 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
                 )}
               </View>
             </ChosenCard>
-          </ScrollView>
+          </TabScroll>
         </Layer>
         {/* Drawn again after an unconfirmed move, so VoiceOver starts here again. */}
-        {showPayment && <ScrollView testID={singlePage ? 'payment.page' : 'payment.scroll'} {...refresh('payment', active, {
+        {showPayment && <TabScroll testID={singlePage ? 'payment.page' : 'payment.scroll'} {...refresh('payment', active, {
           onScroll: e => {
             const y = e.nativeEvent.contentOffset.y;
             if (paymentOverflow.scroll(y)) setPaymentScrolled(y !== 0);
@@ -912,7 +942,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
             <View testID="payment.scroll" style={[s.content, {paddingTop: layout.small, paddingBottom: layout.small}]}>{paymentDetails}</View>
             {moveActions()}
           </> : paymentDetails}
-        </ScrollView>}
+        </TabScroll>}
         {showPayment && paymentOverflow.cue('payment.more')}
         {overlay && <ScrollView scrollsToTop={false} keyboardShouldPersistTaps="handled" style={[s.dock, {bottom: 0, maxHeight: '75%'}]}
           contentContainerStyle={{paddingHorizontal: layout.gutter, paddingVertical: 4}}
@@ -1138,11 +1168,12 @@ export default function Play(props: Props) {
     };
   }, []);
   const searching = (bodyTab === 2 || tab === 0) && typing;
-  const [unseen, setUnseen] = useState(tab !== 0);
-  const newTurn = unseen && seated && !!view.waitingFor && hasRequest(view);
+  // An answer that is on its way or unconfirmed may already have ended the turn. An optional prompt holds nobody up.
+  const awaited = seated && view.game.phase !== 'end' && !!view.waitingFor && !view.waitingFor.optional && hasRequest(view) &&
+    !props.confirmMove && !props.answering;
   React.useEffect(() => {
-    if (newTurn) AccessibilityInfo.announceForAccessibility?.('Your turn');
-  }, [newTurn]);
+    if (awaited && tab !== 0) AccessibilityInfo.announceForAccessibility?.('Your turn');
+  }, [awaited]);
   const [turn, setTurn] = useState<TurnDraft>(() => seated && props.initial || {step: 0, draft: {}});
   const [side, setSide] = useState(browsing?.side ?? (turn.from === 'played' ? 'board' : 'hand'));
 
@@ -1312,16 +1343,28 @@ export default function Play(props: Props) {
     setReplace(undefined);
     if (i !== 1 && props.placement) props.clearPlacement();
     if (tab === 1 && i !== 1 && Platform.OS === 'ios') setMapEntry(Math.max(0, offset.current));
-    if (i === 0) setUnseen(false);
     setActive(i);
     return true;
   });
-  const showScales = useLatest(() => {
+  const resetMap = () => {
+    // The jump ends a fling without telling the map.
+    scrolling.current = undefined;
+    offset.current = 0;
+    setReading(false);
     setMapEntry(0);
+  };
+  const showScales = useLatest(() => {
+    resetMap();
     map.current?.scrollTo?.({y: 0, animated: false});
     setTab(1);
   });
+  const lists = React.useContext(TabLists);
   const pressTab = useLatest((i: number) => {
+    if (i === tab && !table.covered && !replace) {
+      lists?.forEach(toTop => toTop());
+      if (i === 1) resetMap();
+      return;
+    }
     if (i === 4 && !table.covered) {
       setRosterSeat(null);
 
@@ -1406,7 +1449,6 @@ export default function Play(props: Props) {
     if (stockReturn?.replacement) setStockReturn({...stockReturn, replacement: undefined});
     setTurn(seated && props.initial || {step: 0, draft: {}});
     setReplace(undefined);
-    setUnseen(tab !== 0);
   } else if (turn.plan && view.waitingFor && !decide(view, view.waitingFor, turn.draft).response) {
 
     // A refresh can mark an action spent while its preview is open.
@@ -1491,11 +1533,11 @@ export default function Play(props: Props) {
             <CardSearch value={finding && bodyTab === i ? searchOpen : idle}><ProjectAdvice value={projects}>
               {i === 0 && view.waitingFor && ((!seated && !draftPrompt(view)) ||
                 (view.waitingFor.type === 'rankPack' && !validPack(view.waitingFor))) ? (
-                <ScrollView {...refresh('turn.unavailable', turnActive)} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
+                <TabScroll {...refresh('turn.unavailable', turnActive)} contentContainerStyle={[s.content, {paddingBottom: clearance}]}>
                   <Text style={type.heading}>Turn unavailable</Text>
                   <Revision testID="turn.refresh" label="Refresh" onPress={props.onRefresh} disabled={busy} />
                   {props.notice}
-                </ScrollView>
+                </TabScroll>
               ) : i === 0 && view.waitingFor ? (
                 <PublishBack value={publishBack}>
                   <Layer hidden={!!props.confirmMove || !!turn.plan}>
@@ -1527,7 +1569,7 @@ export default function Play(props: Props) {
                     feedback={cardsActive && !roster && side === 'hand' ? feedback : undefined}
                     player={viewed && !viewerSeat(view, viewed) ? viewed : view.thisPlayer} roster={!!viewed} back={toTurn} boards={browsing?.boards}
                     draft={turn.draft} onChoose={chooseCard} refresh={refresh} active={cardsActive} /> : (
-                    <ScrollView key={i === 4 ? overviewVisit : i} testID={i === 1 ? 'mars.scroll' : i === 0 ? 'waiting.scroll' : undefined}
+                    <TabScroll key={i === 4 ? overviewVisit : i} testID={i === 1 ? 'mars.scroll' : i === 0 ? 'waiting.scroll' : undefined}
                       contentOffset={i === 1 && Platform.OS === 'ios' ? {x: 0, y: mapEntry} : undefined}
                       onLayout={i === 1 ? e => setMapHeight(e.nativeEvent.layout.height) : undefined}
                       {...refresh('tab' + i, bodyTab === i && !props.covered && !replace, i === 1 ? {
@@ -1571,7 +1613,7 @@ export default function Play(props: Props) {
                         : <Mars paused={paused || busy} sheet={props.sheet} feedback={tab === 1 ? feedback : undefined}
                           offset={offset} reading={reading} view={view} onChoose={chooseGoal} highlight={highlight} dismiss={props.clearPlacement}
                           viewport={mapView} />}
-                    </ScrollView>
+                    </TabScroll>
                   )}
                   {props.notice && <View style={[s.dock, {bottom: i === 0 && waitingInset ? waitingInset : clearance}]}
                     onLayout={event => setNoticeHeight(event.nativeEvent.layout.height)}>{props.notice}</View>}
@@ -1588,7 +1630,7 @@ export default function Play(props: Props) {
       {disclosure && <StockTable table={table} view={view} clearance={clearance} close={toggleStock} closed={stockClosed}
         select={player => showBoard(player, true)} />}
     </TabViewport>
-    <TabBar table={table} tab={tab} bottom={bottom} searching={searching} busy={busy} pending={newTurn} visit={tabVisit}
+    <TabBar table={table} tab={tab} bottom={bottom} searching={searching} busy={busy} pending={awaited} visit={tabVisit}
       select={pressTab} onHeight={setBarHeight} />
 
     {/* The Web backdrop is clipped above the tabs, which cannot receive taps while inert. */}
