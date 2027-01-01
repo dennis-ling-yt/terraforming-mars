@@ -165,6 +165,19 @@ for (const [count, room, lines, dated] of [[19, 44 + 3 * 50 + 29, 3, false], [3,
   });
 }
 
+test('a folded Recap names no generation, also in a question and while waiting', async t => {
+  for (const waitingFor of [question, null]) {
+    const game = view(19, {waitingFor});
+    game.game.generation = 3;
+    const {id, tap, text, close} = await show(t, page(game));
+    if (!waitingFor) await tap('recap.toggle');
+    assert.equal(text(id('recap.panel')), 'Recap · 19 actionsShow');
+    await tap('recap.toggle');
+    assert.ok(id('recap.dates'));
+    await close();
+  }
+});
+
 test('a new Recap starts short, and the same Recap keeps what the player chose', async t => {
   let saved: string | undefined;
   const recapPreference = (_: string, value?: string) => saved = value ?? saved;

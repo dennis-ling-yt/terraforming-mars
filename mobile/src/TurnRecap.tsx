@@ -49,6 +49,9 @@ const ofRecap = (verb: string) => verb + (verb.includes(' ') ? ' of Recap, ' : '
 // `short` shows the newest actions, `line` only the heading. `all` fits without a button.
 type Mode = 'full' | 'short' | 'line' | 'all';
 
+// Up to this text size the heading keeps its height when the count in it is known.
+const headingScale = 2;
+
 export function RecapHeading({count, toggle, ungrouped, mode, less = 'Hide', hiding = 0, ref}: {
   count: number; toggle: () => void; ungrouped?: boolean;
   mode: Mode; less?: 'Hide' | 'Show less'; hiding?: number; ref?: React.Ref<React.ComponentRef<typeof View>>;
@@ -64,8 +67,8 @@ export function RecapHeading({count, toggle, ungrouped, mode, less = 'Hide', hid
   const spoken = ofRecap(verb) + (mode === 'short' && hiding < count ? count - hiding + ' of ' + total + ' shown' : total);
   return <Control ref={ref} testID="recap.toggle" accessibilityRole="button" accessibilityState={{expanded: mode === 'full'}}
     accessibilityLabel={spoken} onPress={guardNextPress(toggle)} style={row}>
-    <Text style={[type.head, {flexShrink: 1}]}>Recap{mode === 'line' && ' · ' + total}</Text>
-    <Text style={[type.strong, {color: c.mint}]}>{verb}</Text>
+    <Text maxFontSizeMultiplier={headingScale} style={[type.head, {flexShrink: 1}]}>Recap{mode === 'line' && ' · ' + total}</Text>
+    <Text maxFontSizeMultiplier={headingScale} style={[type.strong, {color: c.mint}]}>{verb}</Text>
   </Control>;
 }
 
@@ -222,7 +225,7 @@ export default function TurnRecap({view, full, toggle, locate, hidden, held, roo
     style={{display: hidden ? 'none' : 'flex', width: '100%', paddingBottom: (mode === 'all' || mode === 'short') && tight ? lastGap : 0}}>
     <RecapHeading ref={heading} count={total} ungrouped={!count} mode={mode} less={less} hiding={hiding}
       toggle={press(false)} />
-    {!!generation && (mode === 'full' || !fit || fit.dated) && <View testID="recap.dates" ref={dates} collapsable={false}
+    {!!generation && mode !== 'line' && (mode === 'full' || !fit || fit.dated) && <View testID="recap.dates" ref={dates} collapsable={false}
       aria-hidden={measuring} style={measuring && unmeasured}>
       <Text style={type.small}>{generation}</Text>
     </View>}
