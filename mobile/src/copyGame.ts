@@ -48,7 +48,11 @@ export function useCopyGame(load?: (signal: AbortSignal) => Promise<string>) {
     set('loading');
     try {
       // A second try copies what the first one loaded, still inside its own tap.
-      const text = loaded.current ?? load(signal).then(value => loaded.current = value);
+      const text = loaded.current ?? load(signal).then(value => {
+        if (typeof value !== 'string' || !value) throw Error('Missing game text');
+        loaded.current = value;
+        return value;
+      });
       await put(text, signal);
       end('copied');
     } catch {

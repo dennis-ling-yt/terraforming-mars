@@ -107,6 +107,19 @@ test('a failed load says so in place of the title, and either control tries agai
   }
 });
 
+test('an answer without text leaves the clipboard alone and the next tap loads again', async t => {
+  const {copied} = phone(t);
+  const {asked, load} = held();
+  const {id, tap, text} = await draw(t, sheet(load));
+  await tap('review.copy');
+  await asked[0].answer(undefined!);
+  assert.deepEqual(copied, []);
+  assert.equal(text(id('review.retry')), failure);
+  await tap('review.retry');
+  await asked[1].answer('game');
+  assert.deepEqual(copied, ['game']);
+});
+
 test('the failure text is one line that fits large text and covers the hidden title', async t => {
   Object.assign(screen, {width: 375, fontScale: 2.4});
   const {asked, load} = held();
