@@ -7,6 +7,7 @@ import type {PlayerView} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {default: Activity} = await import('../src/Activity.tsx');
+const {TabLists, TabScroll} = await import('../src/TabViewport.tsx');
 const view = before as unknown as PlayerView;
 
 function play(view: PlayerView, props: Partial<React.ComponentProps<typeof PlaySession>> = {}) {
@@ -177,6 +178,21 @@ test('a card that changes its height right after the tap does not take the hand 
   });
   await act(() => size(0, 265));
   assert.deepEqual(moves, [0, 535]);
+});
+
+test('a scroll without a drag right after the tap counts when the list was at its top', async t => {
+  const tabs = new Set<() => void>();
+  const seen: Array<number> = [];
+  const {id} = await draw(t, h(TabLists, {value: tabs}, h(TabScroll, {testID: 'list',
+    onScroll: e => {seen.push(e.nativeEvent.contentOffset.y);}})));
+  const tap = () => tabs.forEach(toTop => toTop());
+  tap();
+  scrolled(id('list'), 40);
+  assert.deepEqual(seen, [40]);
+  tap();
+  scrolled(id('list'), 60);
+  scrolled(id('list'), 0);
+  assert.deepEqual(seen, [40, 0]);
 });
 
 test('a tap during the bounce of a list keeps the room for a notice at the end of Turn', async t => {

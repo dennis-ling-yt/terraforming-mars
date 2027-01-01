@@ -24,14 +24,17 @@ export function TabScroll({ref, anchor, ...props}: Omit<React.ComponentProps<typ
   // A list that cannot be scrolled stands behind something else.
   const held = props.scrollEnabled === false;
   const jump = React.useRef(0);
+  const last = React.useRef(0);
   React.useLayoutEffect(() => {
     if (!lists || held) return;
     const toTop = () => {
       if (cover?.covered) return;
 
+      // A list at its top has no such event under way.
+      jump.current = Math.max(last.current, anchor?.offset ?? 0) > 0 ? Date.now() + inFlight : 0;
+
       // A card that changes its height before the scroll event must not take the list back.
       if (anchor) anchor.offset = 0;
-      jump.current = Date.now() + inFlight;
       list.current?.scrollTo?.({y: 0, animated: false});
     };
     lists.add(toTop);
@@ -46,6 +49,7 @@ export function TabScroll({ref, anchor, ...props}: Omit<React.ComponentProps<typ
     {...onScroll && {onScroll: (e: Parameters<typeof onScroll>[0]) => {
       if (Date.now() < jump.current && e.nativeEvent.contentOffset.y > 0) return;
       jump.current = 0;
+      last.current = e.nativeEvent.contentOffset.y;
       onScroll(e);
     }}} />;
 }
