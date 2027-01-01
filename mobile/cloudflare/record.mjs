@@ -4,10 +4,12 @@ import {tileTypeToString} from '../../src/common/TileType.ts';
 import {SpaceName} from '../../src/common/boards/SpaceName.ts';
 import {spaceBonusToString} from '../../src/common/boards/SpaceBonus.ts';
 import {LogMessageDataType} from '../../src/common/logs/LogMessageDataType.ts';
+import {EXPANSIONS, MODULE_NAMES} from '../../src/common/cards/GameModule.ts';
 import {turn} from './stage.mjs';
 import {nextPack} from './stack-ranking.mjs';
 
 const units = {megacredits: 'M€', steel: 'steel', titanium: 'titanium', plants: 'plants', energy: 'energy', heat: 'heat'};
+const labels = {...units, spireScience: 'Spire science'};
 const payment = emptyPayment();
 const amounts = source => Object.fromEntries(Object.entries(units).map(([key, label]) => [label, source[key]]));
 const names = list => list.map(item => item.name);
@@ -43,7 +45,7 @@ function position(game) {
     tiles: keyed(tiles),
     players: keyed(game.players.map(p => {
       const played = p.tableau.asArray();
-      const corp = played.find(c => c.type === 'corporation') ?? p.pickedCorporationCard;
+      const corp = p.tableau.corporations()[0] ?? p.pickedCorporationCard;
       return [p.name, {
         ...(corp && {corporation: corp.name}), TR: p.terraformRating, stock: amounts(p.stock), production: amounts(p.production),
         hand: cards(names(p.cardsInHand)), preludes: cards(names(p.preludeCardsInHand)),
@@ -99,7 +101,7 @@ function worded(game, message) {
 
 function words(values, allowed = units) {
   return Object.entries(values).filter(([k, n]) => Object.hasOwn(allowed, k) && n > 0)
-    .map(([k, n]) => n + ' ' + (units[k] ?? k)).join(' + ') || 'nothing';
+    .map(([k, n]) => n + ' ' + (labels[k] ?? k)).join(' + ') || 'nothing';
 }
 
 function describe(game, before, player, input, cmd) {
@@ -234,13 +236,14 @@ function read(storage, revision, final) {
 }
 
 function legend(game) {
-  return keyed(game.board.spaces.map(({id, spaceType, bonus}) => {
-    const labels = bonus.map(spaceBonusToString).map(name => name.toLowerCase());
-    const rewards = [...new Set(labels)].map(name => {
-      const count = labels.filter(label => label === name).length;
+  return keyed(game.board.spaces.map(({id, spaceType, bonus, volcanic}) => {
+    const gains = bonus.map(spaceBonusToString).map(name => name.toLowerCase());
+    const rewards = [...new Set(gains)].map(name => {
+      const count = gains.filter(gain => gain === name).length;
       return count === 1 ? name : count + ' ' + name;
     });
-    return [spaceName(game, id), [spaceType, ...rewards].join(', ')];
+    return [spaceName(game, id), [spaceType, volcanic && 'volcanic', id === game.board.noctisCitySpaceId && 'reserved for Noctis City', ...rewards]
+      .filter(Boolean).join(', ')];
   }));
 }
 
@@ -261,14 +264,14 @@ const about = [
   'Begin with start.state, the position after start.after decisions.',
   'Read decisions in order through the number n you want and apply each changes object as a JSON Merge Patch.',
   'Merge objects by key, remove a key for null and replace other values, including whole lists.',
-  'Apply changes even when missing gives a count of unrecorded decisions or zero for a server correction.',
+  'Apply changes even when missing gives a count of unrecorded decisions, or zero when the state changed without one.',
   'Each decision gives seconds since the start (at), generation (gen), who answered (player) and the choice (did).',
-  'The from list shows offered cards absent from the position.',
+  'The from list shows offered cards absent from the position, such as the opening deal, a pack in the draft or cards just drawn.',
   'Card sets are objects keyed by name, and the number beside a played card counts resources on it.',
   'Look in drafted for picks or a research offer and in preludes for unplayed preludes.',
   'In tags, each count is for a tag in play, with played events under event.',
   'Spaces lists every map space with its kind and bonus. Tiles holds what lies on a space, followed by its owner, if any.',
-  'The letter of a space is its row, A in the north, and the number its place in the row from the west.',
+  'The letter of a space is its row, A in the north to J in the south without an I, and the number its place in the row from the west.',
   'Rows have 5, 6, 7, 8, 9, 8, 7, 6 and 5 spaces, each centered, so a space touches the two beside it and two in each row next to it.',
   'Use order for turn order, passed for players who passed and turn for the current player.',
   'Ignore turn in research and drafting, when everyone chooses at once. Computer names include their level.',
@@ -276,12 +279,12 @@ const about = [
 ].join(' ');
 
 function incomplete(after, decisions) {
-  if (!decisions.length) return 'No decision was recorded. Only the public history and the final state are here.';
+  if (!decisions.length) return 'There is no usable record of the decisions. Only the public history and the final state are here.';
   const gaps = [];
   let n = after;
   for (const line of decisions) {
     if (line.n !== undefined) n = line.n;
-    else if (!line.missing) gaps.push('the server corrected the state after decision ' + n);
+    else if (!line.missing) gaps.push('the state changed without a recorded decision after decision ' + n);
     else {
       const count = line.missing;
       const end = n + count;
@@ -310,13 +313,12 @@ export function recordText(storage, game, revision, stackRanking) {
   const {after, log, state} = start;
   const reason = incomplete(after, decisions);
   const history = after || !record ? game.gameLog.slice(0, log).filter(row => !row.playerId && recapRow(row))
-    .map(row => activityEntry(worded(game, row), []).text) : undefined;
+    .map(row => cardName(activityEntry(worded(game, row), []).text)) : undefined;
   const {boardName, draftVariant, fastModeOption, expansions} = game.gameOptions;
   const info = {
     started: new Date(game.gameLog[0].timestamp).toISOString(), map: boardName,
     draft: stackRanking ? 'stack ranking' : draftVariant ? 'on' : 'off', fastMode: !!fastModeOption,
-    expansions: [expansions.corpera && 'Corporate Era', expansions.prelude && 'Prelude', expansions.prelude2 && 'Prelude 2']
-      .filter(Boolean),
+    expansions: EXPANSIONS.filter(name => expansions[name]).map(name => MODULE_NAMES[name]),
     players: names(game.players),
   };
   const header = {format: 'terraformars-game', version: 1, about, complete: !reason, incomplete: reason, history,

@@ -233,6 +233,8 @@ for (const [mode, draft, fast] of [
     assert.deepEqual(Object.keys(data.spaces).sort(), views[0].game.spaces.map(mapSpace).sort());
     assert.equal(data.spaces.A1, 'land, 2 steel');
     assert.equal(data.spaces.A2, 'ocean, 2 steel');
+    assert.equal(data.spaces.B2, 'land, volcanic, steel');
+    assert.equal(data.spaces.E3, 'land, reserved for Noctis City, 2 plant');
     assert.deepEqual(data.result, scores(views[0].players));
     assert.equal(data.start.after, 0);
     assert.equal(data.decisions.length, state.revision);
@@ -307,6 +309,14 @@ test('a patch replaces and removes tiles, removes a card and changes a pick with
   assert.throws(before, /repeat/);
 });
 
+test('equal points rank by M€, and players equal in both share a place', t => {
+  const state = engine.create(names);
+  state.saved.players.forEach((p, i) => {p.megaCredits = [3, 9, 9, 0, 3][i];});
+  const {result} = JSON.parse(engine.copyGame(store(t), cold(state)));
+  assert.equal(new Set(names.map(name => result[name].total)).size, 1);
+  assert.deepEqual(names.map(name => result[name].place), [3, 1, 1, 5, 3]);
+});
+
 function finish(state, save) {
   const seats = state.saved.players.map(() => ({computer: 'normal', strategyVersion: 1}));
   while (state.saved.phase !== 'end') {
@@ -334,7 +344,8 @@ test('a broken start, head or batch yields only the final position and public hi
     privacy(text, state);
     const data = JSON.parse(text);
     assert.equal(data.complete, false);
-    assert.match(data.incomplete, /final/);
+    assert.match(data.incomplete, /^There is no usable record.*final state/);
+    assert.ok(!text.includes(':SP'));
     assert.deepEqual(data.start, {after: state.revision, state: end});
     assert.deepEqual(data.decisions, []);
     assert.ok(data.history.every(line => !line.startsWith('You bought') && !line.startsWith('Good luck')));
@@ -436,7 +447,7 @@ test('a failed transaction leaves earlier rows, a skipped save leaves a gap, and
   const text = engine.copyGame(storage, state);
   const data = JSON.parse(text);
   assert.equal(data.complete, false);
-  assert.match(data.incomplete, /corrected/);
+  assert.match(data.incomplete, /changed without a recorded decision after decision/);
   assert.deepEqual(data.decisions.filter(d => 'missing' in d).map(d => d.missing),
     [batches[2].revision - batches[0].revision, 0, state.revision - batches.at(-2).revision]);
   assert.deepEqual(read(text).at(-1), expected(engine.inspect(state).views, []));
