@@ -14,6 +14,19 @@ Object.assign(globalThis, {window, document: window.document, screen, react: Rea
 window.HTMLElement.prototype.measureLayout = () => {};
 window.HTMLElement.prototype.measureInWindow = (done: (x: number, y: number, width: number, height: number) => void) => done(0, 0, 0, 0);
 
+// jsdom lays nothing out. These are the heights Recap reads on Turn: what is free above the turn buttons, and each action.
+// By default every action fits. As on iOS, what a box cuts off has no height.
+export const recapLayout = {room: 500, action: 0};
+const bounds = window.HTMLElement.prototype.getBoundingClientRect;
+window.HTMLElement.prototype.getBoundingClientRect = function(this: HTMLElement) {
+  const rect = bounds.call(this);
+  const cut = this.parentElement && String(native(this.parentElement)?.style.overflow) === 'hidden';
+  const heights: Record<string, number> = {'recap.area': recapLayout.room + 216, 'turn.page': 200, 'recap.toggle': 44, 'recap.more': 44, 'recap.fold': 44,
+    'recap.action': this.hidden || cut ? 0 : recapLayout.action};
+  const height = heights[this.dataset.id ?? ''];
+  return height === undefined ? rect : {...rect, height};
+};
+
 // A card the filters hide, the closed resource table, the prepared project list and the header during a search
 // stay drawn out of sight. These tests ask what a player can see, unless they name one of the four.
 // One that a player could reach after all counts as seen.
@@ -62,12 +75,21 @@ Object.assign(globalThis, {resized});
 const element = `
   const element = kind => p => {
     const style = Object.assign({}, ...[typeof p.style === 'function' ? p.style({}) : p.style].flat(4));
+
+    // As on a phone, a ref stays attached while its view is drawn again.
+    const drawn = react.useRef({}), own = {...p, style};
+    react.useInsertionEffect(() => {
+      drawn.current.props = own;
+      if (drawn.current.node) drawn.current.node.props = own;
+    });
+    const attach = react.useCallback(e => {
+      drawn.current.node = e;
+      if (e) e.props = drawn.current.props;
+      if (typeof p.ref === 'function') p.ref(e);
+      else if (p.ref) p.ref.current = e;
+    }, [p.ref]);
     return react.createElement(kind, {
-      ref: e => {
-        if (e) e.props = {...p, style};
-        if (typeof p.ref === 'function') p.ref(e);
-        else if (p.ref) p.ref.current = e;
-      },
+      ref: attach,
       'data-id': p.testID, 'data-art': p.source, 'aria-label': p.accessibilityLabel, tabIndex: p.tabIndex,
       'data-role': p.accessibilityRole, 'aria-hidden': p['aria-hidden'],
       hidden: style.opacity === 0 || style.display === 'none' || (p['aria-hidden'] && p.pointerEvents === 'none'),
@@ -122,6 +144,7 @@ export async function draw(t: TestContext, node: React.ReactNode, place: HTMLEle
   const root = createRoot(place);
   t.after(() => {
     Object.assign(screen, {width: 375, height: 667, fontScale: 1});
+    Object.assign(recapLayout, {room: 500, action: 0});
     return act(() => root.unmount());
   });
   const render = (next: React.ReactNode) => act(() => {

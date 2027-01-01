@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, cloneElement, createElement as h} from 'react';
 import {pressGuard} from '../src/turnDraft.ts';
-import {draw, native, screen} from './draw.ts';
+import {draw, native, recapLayout, screen} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -96,19 +96,22 @@ test('a Recap disclosure belongs to its turn and keeps its snapshot at maximum t
   screen.fontScale = 3.571;
   const view = game();
   view.turnWindow!.entries.push({text: 'Earlier entry', actor: 'green', generation: 2, ordinal: 0, timestamp: 0, private: false});
+  recapLayout.room = 0;
   const {id, tap, render, text} = await draw(t, play(view));
+  await tap('recap.toggle');
   const fresh = structuredClone(view);
   fresh.turnWindow!.entries.push({text: 'Fresh entry', actor: 'green', generation: 2, ordinal: 1, timestamp: 1, private: false});
   await render(play(fresh));
   await tap('option.0');
   await tap('choice.change');
+  assert.match(text(id('recap.panel')), /Earlier entry/);
   assert.doesNotMatch(text(id('recap.panel')), /Fresh entry/);
   const fold = hold(id('recap.toggle'));
   fresh.turnWindow!.boundary = 'second';
   await render(play({...fresh}));
-  assert.match(text(id('recap.panel')), /Fresh entry/);
+  assert.doesNotMatch(text(id('recap.panel')), /Fresh entry/);
   await fold();
-  assert.match(text(id('recap.panel')), /Fresh entry/);
+  assert.doesNotMatch(text(id('recap.panel')), /Fresh entry/);
 });
 
 test('a staged project keeps its paid amount and rejects a late confirmation under stock', async t => {

@@ -32,25 +32,32 @@ function useRecap(view: PlayerView, decision: string, locate: (target: Placement
   const marker = JSON.stringify([key, last?.generation, last?.ordinal, last?.timestamp, completed]);
   const waiting = !view.waitingFor;
   const [prior, remember] = useState({generation: valid ? current : 0, key, waiting, reset: 0});
-  const [hidden, hide] = useState(() => key && preference?.(identity) === marker ? marker : undefined);
+  const opened = 'full:' + marker;
+  const known = (value?: string | null) => value === marker || value === opened ? value : undefined;
+
+  // What the player last did with this Recap. `marker` stands for folding it, `opened` for opening it in full.
+  const [choice, choose] = useState(() => key ? known(preference?.(identity)) : undefined);
   const generation = valid ? current : prior.generation;
   const reset = key !== prior.key || generation < prior.generation;
   if (reset || generation !== prior.generation || waiting !== prior.waiting) {
     remember({generation, key, waiting, reset: prior.reset + Number(reset)});
-    if (reset || (!waiting && marker !== hidden)) hide(undefined);
+    if (reset || (!waiting && !known(choice))) choose(undefined);
   }
 
+  // Recap starts short above the turn buttons, and in full while waiting, where nothing else has to stay in view.
   // A choice that opens by itself, such as research, comes first. Its Recap starts folded.
   const asked = !waiting && !turnOptions(view)?.length;
   const [unfolded, unfold] = useState<string>();
-  const closed = asked ? unfolded !== decision : !!hidden;
+  const full = asked ? unfolded === decision : choice ? choice.startsWith('full:') : waiting;
   const toggle = useLatest(() => {
-    if (asked) return unfold(closed ? decision : undefined);
-    hide(hidden ? undefined : marker);
-    if (key) preference?.(identity, hidden ? '' : marker);
+    if (asked) return unfold(full ? undefined : decision);
+    const next = full ? marker : opened;
+    choose(next);
+    if (key) preference?.(identity, next);
   });
   const {reset: count} = prior;
-  return React.useMemo(() => ({reset: count, closed, locate, toggle}), [count, closed, locate, toggle]);
+  const empty = !rows.length;
+  return React.useMemo(() => ({reset: count, full, empty, locate, toggle}), [count, full, empty, locate, toggle]);
 }
 
 export type RecapState = ReturnType<typeof useRecap>;

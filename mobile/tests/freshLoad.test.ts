@@ -6,7 +6,7 @@ import {test, type TestContext} from 'node:test';
 import {setImmediate as settle} from 'node:timers/promises';
 import {act, createElement as h} from 'react';
 import {bundledArt} from './bundledArt.ts';
-import {draw, native, renders} from './draw.ts';
+import {draw, native, recapLayout, renders} from './draw.ts';
 import {App} from './nextGameApp.ts';
 import type {PlayerView} from '../src/game.ts';
 
@@ -139,6 +139,7 @@ async function follow(t: TestContext, steps: Array<Step>, seat: number, versions
     await ui.tap(ui.get('[aria-label^="Open Recorded,"]'));
   }
   async function open(place?: HTMLElement) {
+    recapLayout.action = 50;
     const ui = await draw(t, h(App), place);
     await rest(500);
     await enter(ui);
@@ -201,7 +202,7 @@ async function follow(t: TestContext, steps: Array<Step>, seat: number, versions
 
     // Recap keeps its rows during one decision, so that a move by someone else cannot push the choices down.
     const held = !!shown.waitingFor && steps[at - 1].views[seat].requestId === shown.requestId;
-    const seen = (ui: typeof live) => picture(ui.main, held ? ui.id('recap.toggle')?.parentElement : undefined);
+    const seen = (ui: typeof live) => picture(ui.main, held ? ui.id('recap.panel') ?? ui.id('recap.toggle')?.parentElement : undefined);
     for (const tab of [0, 1, 2, 3, 4]) {
       for (const ui of [live, fresh]) await ui.tap('tab.' + tab);
       await rest(500);
