@@ -10,6 +10,9 @@ export const Check = React.createContext<Off | undefined>(undefined);
 // True on Turn while it shows the viewer's Drafted cards.
 export const DraftedShown = React.createContext(false);
 
+// Loads the whole finished game as text. Only the app knows the session and the game that the review shows.
+export const LoadGame = React.createContext<((signal: AbortSignal) => Promise<string>) | undefined>(undefined);
+
 export const SheetVisibility = React.createContext<((visible: boolean) => void) | undefined>(undefined);
 
 export type StepBack = {label: string; back: () => void; path?: string};

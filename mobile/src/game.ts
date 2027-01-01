@@ -360,6 +360,9 @@ export type PlayerView = {
 
   // The same version always means the same view for the same seat. Older services send none.
   version?: string;
+
+  // The service can send the whole finished game as text.
+  copy?: true;
   game: Game;
   players: (PublicPlayer & {
     computer?: Difficulty;

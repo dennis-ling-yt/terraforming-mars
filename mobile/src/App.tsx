@@ -45,7 +45,7 @@ import {share} from './same';
 import {decisionKey, guardNextPress, KeptGames, pointerPress, pressGuard, pressTime, SessionDrafts, tableKey, type TurnDraft} from './turnDraft';
 import {followChanges} from './updates';
 import {useTurnPress} from './gameSwipes';
-import {Check, DraftedShown} from './navigation';
+import {Check, DraftedShown, LoadGame} from './navigation';
 import {downloadUpdate} from './iosUpdates';
 
 const alertsDeniedMessage = 'Notifications are turned off for Terraformars in iPhone Settings. Allow them there to get turn notifications.';
@@ -1440,7 +1440,7 @@ function AppContent({ready}: {ready: boolean}) {
         )}
         {!playing && messages}
         <GameStage>{playing && (
-          <PlaySession recapPreference={recapPreference}
+          <LoadGame value={signal => api<{text: string}>('/record', {id: game.id}, signal).then(answer => answer.text)}><PlaySession recapPreference={recapPreference}
             service={endpoint} account={home.name} table={game.id}
             onWaiting={eligible ? onWaiting : undefined}
             nextGame={eligible ? offer : waiting ? recount(offer) : undefined}
@@ -1563,7 +1563,7 @@ function AppContent({ready}: {ready: boolean}) {
                 }
               });
             }}
-          />
+          /></LoadGame>
         )}</GameStage>
         {!playing && (
           <ScrollView

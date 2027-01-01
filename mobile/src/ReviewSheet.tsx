@@ -16,6 +16,8 @@ import {nameParts, nameWidth} from './shortName';
 import {Pace} from './ReviewPace';
 import {focusOn} from './FilterSheet';
 import {guardNextPress, pressGuard} from './turnDraft';
+import {copyFailure, useCopyGame} from './copyGame';
+import {LoadGame} from './navigation';
 
 const scoreLabels = [...Object.values(categories), 'Total VP'];
 const namePadding = 3;
@@ -146,13 +148,34 @@ function Scores({data}: {data: Review}) {
   </View>;
 }
 
+function Heading({focus, load, children}: {focus: React.Ref<React.ComponentRef<typeof View>>;
+  load?: (signal: AbortSignal) => Promise<string>; children: React.ReactNode}) {
+  const {fontScale} = useWindowDimensions();
+  const {state, copy} = useCopyGame(load);
+  const failed = state === 'failed';
+  return <View style={[s.row, {justifyContent: 'space-between'}]}>
+    <View style={{flex: 1}}>
+      <View accessible accessibilityRole="header" ref={focus} aria-hidden={failed} style={failed && {opacity: 0}}>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={fontScale >= 1.5 ? s.fittedTitle : type.title}>Game review</Text>
+      </View>
+      {failed && <Control testID="review.retry" accessibilityRole="button" accessibilityLabel={copyFailure} onPress={copy}
+        style={[StyleSheet.absoluteFill, {justifyContent: 'center'}]}>
+        <Text numberOfLines={1} adjustsFontSizeToFit accessibilityLiveRegion="polite" style={type.body}>{copyFailure}</Text>
+      </Control>}
+    </View>
+    {load && <Tool testID="review.copy" label={state === 'copied' ? 'Copied' : 'Copy game'}
+      icon={state === 'copied' ? 'checkmark' : 'copy-outline'} disabled={state === 'loading'} onPress={copy} />}
+    {children}
+  </View>;
+}
+
 export default function ReviewSheet({view, close}: {view: PlayerView; close: () => void}) {
   const data = React.useMemo(() => review(view), [view]);
   const [tab, select] = useState('scores');
   const [selected, set] = useState<number>();
   const title = useRef<React.ComponentRef<typeof View>>(null);
+  const load = React.use(LoadGame);
   const {top, bottom} = useSafeAreaInsets();
-  const {fontScale} = useWindowDimensions();
   if (!data) return null;
   const current = Math.min(selected ?? data.n, data.n);
   function jump(n: number) {
@@ -163,12 +186,9 @@ export default function ReviewSheet({view, close}: {view: PlayerView; close: () 
     <View accessibilityViewIsModal onTouchStart={keepTouch} onAccessibilityEscape={close} onStartShouldSetResponderCapture={pressGuard.captureRepeat}
       style={[s.sheet, {paddingTop: top}]}>
       <Backdrop />
-      <View style={[s.row, {justifyContent: 'space-between'}]}>
-        <View accessible accessibilityRole="header" ref={title} style={{flex: 1}}>
-          <Text numberOfLines={1} adjustsFontSizeToFit style={fontScale >= 1.5 ? s.fittedTitle : type.title}>Game review</Text>
-        </View>
+      <Heading focus={title} load={view.copy ? load : undefined}>
         <Tool testID="review.close" label="Close game review" icon="close" onPress={guardNextPress(close)} />
-      </View>
+      </Heading>
       <View style={s.row}>
         {['Scores', 'Pace'].map(label => {
           const key = label.toLowerCase();
