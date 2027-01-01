@@ -14,9 +14,11 @@ Anyone trusted to merge can change release code. Review workflow and dependency 
 
 ## Friends iPhone updates
 
-**Merging is the release decision.** A PR merged by **dennis-ling-yt** or **heyitaki** into protected main automatically publishes compatible client updates for the iOS build on main after **Terraformars** succeeds. Review the full unpublished change before merging. No second click or local signing setup is needed.
+**Merging is the release decision.** A PR merged by a release maintainer into protected main automatically publishes compatible client updates for the iOS build on main after **Terraformars** succeeds. Review the full unpublished change before merging. No second click or local signing setup is needed. After a merge by anyone else the run succeeds without publishing. Those client changes wait for the next eligible maintainer merge or a manual **publish**.
 
-1. Check for changes since the active package, including any held work. Ordinary fixes and refinements need no label or extra approval. Either maintainer can reserve a change for TestFlight by adding or updating `mobile/testflight.txt` in that PR with a unique description or PR number. Keep it in the tree. Its difference from the native baseline holds subsequent updates until a new build includes it. Never use this marker to defer a server change.
+**Release maintainers** are the required reviewers in **Settings → Environments → terraformars-ota**, which only the owner can edit. Adding someone lets them approve manual releases and makes their own merges publish automatically. No code or hash change is needed here. Check whether the private signer keeps its own list.
+
+1. Check for changes since the active package, including any held work. Ordinary fixes and refinements need no label or extra approval. Any maintainer can reserve a change for TestFlight by adding or updating `mobile/testflight.txt` in that PR with a unique description or PR number. Keep it in the tree. Its difference from the native baseline holds subsequent updates until a new build includes it. Never use this marker to defer a server change.
 2. After merging, open **Actions → Terraformars iOS updates**. **Prepare compatible iOS update** verifies the exact PR, merger and successful main validation. It compares the unpublished changes with the original build and the current package. A green run may have skipped publishing. Read the summary if the automatic job did not run.
 3. Confirm the **Auto** job reports the next revision and digest. The app stages the update after sign-in and uses it on a later cold launch. Players may be on different versions until they restart.
 4. If server changes are pending, finish the normal Worker release first. If the automatic job fails or is held, check the current release and use **publish** manually if the correction is still appropriate. A rollback pauses automatic publishing until an approved manual publish.
@@ -27,7 +29,7 @@ For a release check, send the `X-Terraformars-Runtime` header with `terraformars
 
 ### Manual operations
 
-Use **Run workflow** on main. For a manual publish or rollback, either maintainer can check the operation, revision and digest, then choose **Review deployments → terraformars-ota → Approve and deploy**.
+Use **Run workflow** on main. For a manual publish or rollback, any maintainer can check the operation, revision and digest, then choose **Review deployments → terraformars-ota → Approve and deploy**.
 
 * **check** (default) runs the eligibility checks and, when eligible, exports a package without requesting approval or publishing. Confirm the summary says the rehearsal passed.
 * **publish** prepares current main and requests approval if eligible. Start a fresh run if main changes, the server changes, the job fails or the seven-day artifact expires. Check the current revision at the game service's `/ios/releases` endpoint before retrying an interrupted request. A second attempt on the same run cannot publish.
@@ -48,11 +50,11 @@ Keep the private signer binding and existing MARS_UPDATES namespace. The owner u
 After the Terraformars push run succeeds, choose **Actions → Terraformars OTA rehearsal → Run workflow** on main.
 The summary shows the commit, validation run and attempt, target runtime and SHA-256 digest of the unsigned package description, which includes the file hashes.
 Check the commit and compare the digest to the pending job name before choosing **Review deployments**.
-Either dennis-ling-yt or heyitaki can approve, including the person who started the run.
+Any release maintainer can approve, including the person who started the run.
 An approval verifies one rehearsal. Start a new run if main changes, validation is repeated, or the rehearsal needs another attempt.
 
 The runner discards the export. The workflow never signs, uploads a bundle, contacts the game service, or installs an app.
 Pull requests run only the approval tests in this workflow. Existing Worker checks and deployment rules are separate.
-The environment and user IDs are pinned to this fork. A recreated environment requires a reviewed configuration change.
+The environment ID is pinned to this fork. A recreated environment requires a reviewed configuration change.
 The confirmation job checks GitHub review history and matches the candidate digest to the review job.
 Use Terraformars iOS updates for an actual correction. This rehearsal cannot authorize a release.

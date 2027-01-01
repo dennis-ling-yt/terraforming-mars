@@ -53,8 +53,8 @@ jobs:
         run: |
           sha256sum --check <<'HASHES'
           c78450cf1a74a21d30671abcef3ef2416a6fe14ee974f51afea9826a2e3ae061  .github/workflows/terraformars.yml
-          5dac9a45e3205d246fe01f506b07f520df64b84199a56263e357f573455ea640  .github/terraformars/ota-friends.mjs
-          419d289f3ef50379d2ae6576493aab3a5a450ac7df1dc5749b39a2c15db3c11e  .github/terraformars/ota.mjs
+          a1a20ffb1b3dca1b519c7a5caeb090a4d77b86424758eb4f66203474d2e13433  .github/terraformars/ota-friends.mjs
+          3843e4cfdb2da67bb660e3fa26c37c935bd78a43d4aea5691b0e34cdeb8197aa  .github/terraformars/ota.mjs
           74fe15dfa173cab16206063894fcfc28b7a1f806b0b2894fd52195878c8d654a  .github/terraformars/release.mjs
           08ace5e72c0ab5f9f1efcff15b4f1b2e4e875f7a676ca8bf255165521970008f  mobile/scripts/ios-automatic.mjs
           4d55f75be0f01e82cc3e32e93f492d5e6c46507be4d30af246aa21c72b18c972  mobile/scripts/ios-release.mjs
