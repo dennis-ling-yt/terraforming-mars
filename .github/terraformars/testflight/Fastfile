@@ -1,0 +1,27 @@
+# This file has a single destination. No App Store submission or release actions.
+default_platform(:ios)
+platform :ios do
+  lane :friends do
+    key = app_store_connect_api_key(
+      key_id: ENV.fetch("TF_KEY_ID"),
+      key_content: ENV.fetch("TF_KEY_BASE64"),
+      is_key_content_base64: true,
+      in_house: false
+    )
+    ipa = File.join(ENV.fetch("RUNNER_TEMP"), "export", "Terraformars.ipa")
+    app = "com.dennisling.marstable"
+    version = get_ipa_info_plist_value(ipa: ipa, key: "CFBundleShortVersionString")
+    number = ENV.fetch("TF_BUILD")
+    UI.user_error!("Unexpected iOS build") unless get_ipa_info_plist_value(ipa: ipa, key: "CFBundleVersion").to_s == number
+    UI.user_error!("Unexpected bundle") unless get_ipa_info_plist_value(ipa: ipa, key: "CFBundleIdentifier") == app
+    upload_to_testflight(
+      api_key: key, ipa: ipa, app_identifier: app, app_platform: "ios",
+      app_version: version, build_number: number,
+      groups: ["Friends"], distribute_external: true,
+      skip_waiting_for_build_processing: false, wait_processing_timeout_duration: 2700,
+      skip_submission: false, submit_beta_review: true,
+      notify_external_testers: true, expire_previous_builds: false,
+      changelog: "Please try opening a game, taking a turn and returning from a turn alert. Report issues through TestFlight."
+    )
+  end
+end

@@ -3,7 +3,7 @@ import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
-import {approver, confirm, dispatch, inspectExport, policy} from './ota.mjs';
+import {approver, confirm, dispatch, inspectExport, maintainers, policy} from './ota.mjs';
 
 const repo = 'dennis-ling-yt/terraforming-mars';
 const sha = 'a'.repeat(40);
@@ -53,10 +53,22 @@ test('only the approved workflow on the original main dispatch may run', () => {
   }
 });
 
-test('no bypass, environment recreation, added branches, duplicate or substituted reviewers', () => {
+test('maintainers follow the environment reviewers', async () => {
+  const kim = {login:'kim', id:7};
+  const people = reviewers => ({...settings, protection_rules:[{...rule,
+    reviewers:reviewers.map(reviewer => ({type:'User', reviewer}))}]});
+  assert.deepEqual([...maintainers(people([dennis,kim]))], [[dennis.id,dennis.login],[kim.id,kim.login]]);
+  const api = fixtures(kim);
+  await assert.rejects(confirm(env, path => api[path]), /evidence of approval/);
+  api['/environments/terraformars-ota'] = people([dennis,kim]);
+  assert.equal(await confirm(env, path => api[path]), kim.login);
+});
+
+test('no bypass, environment recreation, added branches, duplicate, missing or team reviewers', () => {
   for (const delta of [{id:1}, {can_admins_bypass:true}, {protection_rules:[]},
     {protection_rules:[{...rule, reviewers:[rule.reviewers[0],rule.reviewers[0]]}]},
-    {protection_rules:[{...rule, reviewers:[rule.reviewers[0], {type:'User', reviewer:{...aki,id:2}}]}]}]) {
+    {protection_rules:[{...rule, reviewers:[]}]}, {protection_rules:[rule,rule]},
+    {protection_rules:[{...rule, reviewers:[rule.reviewers[0], {type:'Team', reviewer:{id:2,slug:'all'}}]}]}]) {
     assert.throws(() => policy({...settings,...delta}, branches), /approval settings/);
   }
   assert.throws(() => policy(settings, {...branches,total_count:2}), /main branch/);
@@ -65,7 +77,9 @@ test('no bypass, environment recreation, added branches, duplicate or substitute
 
 test('approval history must show one authorized reviewer for this environment', () => {
   for (const reviews of [[], [review,review], [{...review,state:'rejected'}], [{...review,user:{...aki,id:1}}],
-    [{...review,environments:[{...group,id:1}]}]]) assert.throws(() => approver(reviews), /review|approval/);
+    [{...review,environments:[{...group,id:1}]}]]) {
+    assert.throws(() => approver(reviews, maintainers(settings)), /review|approval/);
+  };
 });
 
 test('fail closed if main, validation, attempt, package or review job changes', async () => {
