@@ -276,7 +276,7 @@ const about = [
 ].join(' ');
 
 function incomplete(after, decisions) {
-  if (!decisions.length) return 'Only the final state is available.';
+  if (!decisions.length) return 'No decision was recorded. Only the public history and the final state are here.';
   const gaps = [];
   let n = after;
   for (const line of decisions) {
