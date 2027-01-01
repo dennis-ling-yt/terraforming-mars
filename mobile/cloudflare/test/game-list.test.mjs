@@ -39,31 +39,33 @@ async function finish({api, fixture}) {
   const ranked = [...end.players].sort((a, b) => b.megacredits - a.megacredits);
   assert.deepEqual(ranked.map(p => p.victoryPointsBreakdown.total), [20, 20]);
   assert.ok(ranked[0].megacredits > ranked[1].megacredits);
-  const result = ranked.map(({name}, i) => ({name, label: name, rank: i + 1, points: 20}));
+  const result = ranked.map(({name}, i) => ({name, label: name === 'you' ? 'Player “you”' : name, rank: i + 1, points: 20}));
   return {id, result};
 }
 
 test('the list names everyone a game waits for, and nothing about the decision', async t => {
-  const {api, row, fixture} = await setup(t);
+  const {api, row} = await setup(t);
   const {id} = await api(0, 'create', {title: 'Three', friends: ['luna', 'max']});
   assert.equal((await row(0, id)).turn, true);
   assert.equal((await row(1, id)).waits, undefined);
   const view = await api(0, 'view', {id});
   await api(0, 'move', {id, requestId: view.requestId, action: opening(view)});
   const waiting = await row(0, id);
-  assert.deepEqual([waiting.turn, waiting.waits], [false, ['luna', 'max']]);
+  assert.deepEqual([waiting.turn, waiting.waits], [false, [{name: 'luna', label: 'luna'}, {name: 'max', label: 'max'}]]);
   assert.doesNotMatch(JSON.stringify(waiting), /pending|requestId|title":"Select/);
   await api(1, 'join', {id});
   const rival = await api(1, 'view', {id});
   await api(1, 'move', {id, requestId: rival.requestId, action: opening(rival)});
-  assert.deepEqual((await row(1, id)).waits, ['max']);
+  assert.deepEqual((await row(1, id)).waits, [{name: 'max', label: 'max'}]);
+});
 
-  // Computers that play are not waited for. The app has its own words for them.
-  const meta = await fixture(id);
-  for (const computerStatus of ['playing', 'paused']) {
-    await fixture(id, {meta: {...meta, computerStatus}});
-    assert.equal((await row(0, id)).computerStatus, computerStatus);
-  }
+test('a computer that owes a choice is not waited for like a person', async t => {
+  const {api, row} = await setup(t, ['sol']);
+  const {id} = await api(0, 'create', {title: 'Paused', friends: [], computers: ['easy']});
+  const view = await api(0, 'view', {id});
+  await api(0, 'move', {id, requestId: view.requestId, action: opening(view)});
+  const {turn, waits, computerStatus} = await row(0, id);
+  assert.deepEqual({turn, waits, computerStatus}, {turn: false, waits: [], computerStatus: 'paused'});
 });
 
 test('a player whose name is like a computer’s has the color that the game gives them', async t => {
@@ -72,7 +74,8 @@ test('a player whose name is like a computer’s has the color that the game giv
   const view = await api(0, 'view', {id});
   await api(0, 'move', {id, requestId: view.requestId, action: opening(view)});
   const {color} = view.players.find(p => p.name === 'atlas');
-  assert.deepEqual((await row(0, id)).waits, ['atlas (' + color + ')']);
+  assert.deepEqual(view.players.map(p => p.name), ['Atlas · Easy CPU', 'atlas', 'sol']);
+  assert.deepEqual((await row(0, id)).waits, [{name: 'atlas', label: 'atlas (' + color + ')'}]);
 });
 
 test('a game that ends shows its ranking at once, to its players only', async t => {
@@ -84,6 +87,13 @@ test('a game that ends shows its ranking at once, to its players only', async t 
     assert.equal(game.waits, undefined);
   }
   assert.equal(await tools.row(2, id), undefined);
+});
+
+test('a result names an account called you to everyone else, also from the first seat', async t => {
+  const tools = await setup(t, ['you', 'luna']);
+  const {id, result} = await finish(tools);
+  assert.ok(result.some(row => row.label === 'Player “you”'));
+  for (const seat of [0, 1]) assert.deepEqual((await tools.row(seat, id)).result, result);
 });
 
 test('a game that ended before results were kept gets one without a change to its save', async t => {
@@ -113,9 +123,12 @@ test('a finished game that cannot be read has no result and is tried once', asyn
     assert.equal((await row(0, id)).result, undefined);
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-  const {kept} = await fixture(id, {kept: true});
+  const {kept, ranks} = await fixture(id, {kept: true});
   assert.ok(kept);
+  assert.equal(ranks, 1);
   assert.equal(JSON.parse(kept).rows, undefined);
   assert.equal((await row(0, id)).result, undefined);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal((await fixture(id, {kept: true})).ranks, 1);
   assert.deepEqual(await fixture(id, {row: true}), broken);
 });

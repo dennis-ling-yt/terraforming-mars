@@ -9,7 +9,15 @@ export class Table extends Game {
   initialize(id, title, players, ...args) {
     now = Date.UTC(2099, 0, 1);
     if (title === 'Paused') players[1].strategyVersion = 999;
+
+    // The seats of this game stand in another order than its invitations.
+    Table.seatOrder = title === 'Alike' ? seats => seats.toReversed() : seats => seats;
     return super.initialize(id, title, players, ...args);
+  }
+
+  rank() {
+    this.ranks = (this.ranks ?? 0) + 1;
+    return super.rank();
   }
 
   async fixture({at, meta, final, fire, forget, spoil, row, kept}) {
@@ -35,7 +43,7 @@ export class Table extends Game {
       this.sql.exec('UPDATE game SET state=? WHERE id=1', '{}');
       this.kept = undefined;
     }
-    if (kept) return {kept: this.sql.exec('SELECT row FROM views WHERE id=2').toArray()[0]?.row};
+    if (kept) return {ranks: this.ranks, kept: this.sql.exec('SELECT row FROM views WHERE id=2').toArray()[0]?.row};
     if (row) return this.sql.exec('SELECT state, meta FROM game WHERE id=1').one();
     if (fire) await this.alarm();
     return this.metadata();

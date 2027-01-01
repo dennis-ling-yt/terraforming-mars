@@ -30,7 +30,7 @@ export type Table = {
   waiting?: string;
 
   // Missing from servers that only say whose turn it is. Each name is ready to show.
-  waits?: Array<string>;
+  waits?: Array<{name: string; label: string}>;
   computerStatus?: 'playing' | 'paused';
 
   // The final ranking, best first.

@@ -22,10 +22,10 @@ const list = (...games: Array<Partial<Table>>) => h(Lobby, {busy: false, open() 
 
 test('each row has a solid fill and one line about who the game waits for or how it ended', async t => {
   const {main, get, tap, text} = await draw(t, list(
-    {title: 'Mine', turn: true, waits: ['luna']},
-    {title: 'Theirs', waits: ['luna', 'nova'], waiting: 'luna'},
+    {title: 'Mine', turn: true, waits: [{name: 'luna', label: 'luna'}]},
+    {title: 'Theirs', waits: [{name: 'luna', label: 'luna'}, {name: 'nova', label: 'nova'}], waiting: 'luna'},
     {title: 'Old service', waiting: 'luna'},
-    {title: 'Hosted', host: 'sol', waits: ['nova'], names: [...game.names.slice(0, 2), {name: 'nova', joined: 0}]},
+    {title: 'Hosted', host: 'sol', waits: [{name: 'nova', label: 'nova (green)'}], names: [...game.names.slice(0, 2), {name: 'nova', joined: 0}]},
     {title: 'Invited', joined: false},
     {title: 'Over', phase: 'end', generation: 11, result: [{name: 'nova', label: 'nova', rank: 1, points: 84}, {name: 'sol', label: 'sol', rank: 2, points: 71}]},
     {title: 'Over before', phase: 'end', generation: 12},

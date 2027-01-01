@@ -158,7 +158,10 @@ function summary(table, seat, result) {
   } else if (seat.joined) {
     const named = player => ({name: player.name, color: colors[players.indexOf(player)]});
     const roster = {color: named(seat).color, players: invites.map(named)};
-    game.waits = roster.players.filter((_, i) => invites[i].pending && invites[i] !== seat).map(p => fullName(roster, p));
+
+    // Computers that play or are stuck have their own status.
+    game.waits = roster.players.filter((_, i) => invites[i].pending && invites[i] !== seat && !invites[i].computer)
+      .map(p => ({name: p.name, label: fullName(roster, p)}));
     game.computerStatus = table.computerStatus;
   }
 
@@ -294,8 +297,9 @@ export class Table extends DurableObject {
 
   // Keeps the final ranking, or that this build cannot tell it. Never writes the game row.
   keepRanking(view) {
-    const rows = view && rules().finalRanking(view).map(({player, name, rank}) =>
-      ({name: player.name, label: name, rank, points: player.victoryPointsBreakdown?.total}));
+    // Every player reads the same rows, so no label takes the seat of this view for the reader's own.
+    const rows = view && rules().finalRanking(view).map(({player, rank}) =>
+      ({name: player.name, label: fullName({players: view.players}, player), rank, points: player.victoryPointsBreakdown?.total}));
     const known = !!rows?.length && rows.every(row => row.rank !== undefined);
     this.sql.exec('INSERT OR REPLACE INTO views VALUES (2,?)', JSON.stringify(known ? {rows} : {build}));
     return known;
