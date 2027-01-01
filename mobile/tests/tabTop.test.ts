@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
-import {draw, native} from './draw.ts';
+import {draw, measure, native} from './draw.ts';
 import {before} from './nextGameApp.ts';
 import type {PlayerView} from '../src/game.ts';
 
@@ -142,4 +142,23 @@ test('a tap moves no list behind the resource table or a question', async t => {
   moves.length = 0;
   await tap('tab.2');
   assert.deepEqual(moves, []);
+});
+
+test('a card that changes its height right after the tap does not take the hand down again', async t => {
+  lists(t);
+  const moves: Array<number> = [];
+  const {id, tap} = await draw(t, play({...view, cardsInHand: ['Mine', 'Comet', 'Birds', 'Fish', 'Asteroid'].map(name => ({name}))} as PlayerView));
+  await tap('tab.2');
+  const cells = Array.from(id('cards.hand').querySelectorAll<HTMLElement>('[data-id^="details."]')).map(e => e.parentElement!.parentElement!.parentElement!);
+  const size = (i: number, height: number) => measure(cells[i], native(cells[i]).style.width, height);
+  Object.assign(cells[0].parentElement!, {measureLayout: (_: Element, done: (x: number, y: number) => void) => done(0, 250)});
+
+  // Here the list does not say at once that it has moved.
+  Object.assign(id('cards.scroll'), {getInnerViewRef: () => id('cards.scroll'), scrollTo: ({y}: {y: number}) => moves.push(y)});
+  await act(() => cells.forEach((_, i) => size(i, [240, 330, 350, 350, 280][i])));
+  await act(() => scrolled(id('cards.scroll'), 510));
+  moves.length = 0;
+  await tap('tab.2');
+  await act(() => size(0, 265));
+  assert.deepEqual(moves, [0]);
 });

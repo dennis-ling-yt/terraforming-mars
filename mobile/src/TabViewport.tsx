@@ -9,8 +9,10 @@ export const TabLists = React.createContext<Set<() => void> | undefined>(undefin
 
 type List = React.ComponentRef<typeof ScrollView>;
 
-/* A list that goes to its top when the player taps the tab that is already open. */
-export function TabScroll({ref, ...props}: Omit<React.ComponentProps<typeof ScrollView>, 'ref'> & {ref?: React.RefObject<List | null>}) {
+/* A list that goes to its top when the player taps the tab that is already open. `anchor` holds the offset it keeps. */
+export function TabScroll({ref, anchor, ...props}: Omit<React.ComponentProps<typeof ScrollView>, 'ref'> & {
+  ref?: React.RefObject<List | null>; anchor?: {offset: number};
+}) {
   const own = React.useRef<List>(null);
   const list = ref ?? own;
   const lists = React.useContext(TabLists);
@@ -21,11 +23,15 @@ export function TabScroll({ref, ...props}: Omit<React.ComponentProps<typeof Scro
   React.useLayoutEffect(() => {
     if (!lists || held) return;
     const toTop = () => {
-      if (!cover?.covered) list.current?.scrollTo?.({y: 0, animated: false});
+      if (cover?.covered) return;
+
+      // A card that changes its height before the scroll event must not take the list back.
+      if (anchor) anchor.offset = 0;
+      list.current?.scrollTo?.({y: 0, animated: false});
     };
     lists.add(toTop);
     return () => {lists.delete(toTop);};
-  }, [lists, cover, list, held]);
+  }, [lists, cover, list, held, anchor]);
   return <ScrollView {...props} ref={list} />;
 }
 

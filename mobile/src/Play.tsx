@@ -209,7 +209,7 @@ const Board = React.memo(function Board({view, player, roster, active, refresh, 
   if (!visited) setVisited(true);
   return (
     <Layer hidden={!visible}>
-      <TabScroll testID={'board.' + player.color} {...refresh('board.' + key, active && visible, drag)}
+      <TabScroll testID={'board.' + player.color} anchor={state.anchor} {...refresh('board.' + key, active && visible, drag)}
         style={s.grow} ref={ref} keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'} contentContainerStyle={[s.browse, {minHeight, paddingTop: roster ? 6 : 0, paddingBottom: inset}]}>
         <BoardSummary view={view} player={player} roster={roster} hidden={finding} showTotals={!player.tableau.length} />
@@ -289,7 +289,7 @@ const PlayerCards = React.memo(function PlayerCards({side, setSide, browsing, ba
       {!showHand && !finding && controls}
       <View style={s.grow}>
         <Layer hidden={!showHand}>
-          <TabScroll testID="cards.scroll" {...refresh('cards.hand', active && showHand, drag)} style={s.grow}
+          <TabScroll testID="cards.scroll" anchor={anchor} {...refresh('cards.hand', active && showHand, drag)} style={s.grow}
             ref={ref}
             onLayout={event => setHeight(event.nativeEvent.layout.height)}
             contentContainerStyle={{minHeight, paddingBottom: inset}} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}>
@@ -876,7 +876,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
           <OpeningReview prompt={prompt} draft={draft} budget={budget} go={setStep} />
         </TabScroll>}
         <Layer hidden={swapped || review}>
-          <TabScroll testID="turn.scroll" ref={scroller} {...refresh('turn0', active && !swapped && !review && !reference, {onScroll: e => {
+          <TabScroll testID="turn.scroll" ref={scroller} anchor={anchor} {...refresh('turn0', active && !swapped && !review && !reference, {onScroll: e => {
             const y = e.nativeEvent.contentOffset.y;
             if (Platform.OS === 'ios' && (y < 0) !== (anchor.offset < 0)) setReturning(y < 0);
 

@@ -285,7 +285,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const changed = !!last?.player && (Object.keys(production) as (keyof Units)[]).some(key =>
     [key, production[key]].some(field => projected.thisPlayer[field] !== view.thisPlayer[field]));
   return <View style={s.full} testID="stage.screen">
-    <TabScroll key={plan.actions.length} testID="stage.scroll" scrollsToTop={false} style={{flex: 1}} ref={scroller}
+    <TabScroll key={plan.actions.length} testID="stage.scroll" anchor={anchor} scrollsToTop={false} style={{flex: 1}} ref={scroller}
       onLayout={e => {
         const {height} = e.nativeEvent.layout;
         if (overflow.layout(height)) setViewport(height);
