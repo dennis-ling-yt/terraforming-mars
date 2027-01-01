@@ -15,23 +15,14 @@ window.HTMLElement.prototype.measureLayout = () => {};
 window.HTMLElement.prototype.measureInWindow = (done: (x: number, y: number, width: number, height: number) => void) => done(0, 0, 0, 0);
 
 // jsdom lays nothing out. These are the heights Recap reads on Turn: what is free above the turn buttons, and each action.
-// A notice above the tab bar takes its height from the area.
+// The notice and buttons above the tab bar take their height from the area.
 // By default every action fits. As on iOS, what a box cuts off has no height.
-export const recapLayout = {room: 500, action: 0, panel: 0};
-const tabs = new WeakMap<Element, number>();
-function notices(area: HTMLElement) {
-  const bottom: number | undefined = area.dataset.id === 'recap.area' ? native(area)?.style.bottom : undefined;
-  if (bottom === undefined) return 0;
-
-  // None has a height when the page is first drawn, so there only the tab bar counts.
-  if (!tabs.has(area)) tabs.set(area, bottom);
-  return bottom - tabs.get(area)!;
-}
+export const recapLayout = {room: 500, action: 0, panel: 0, footer: 0};
 const bounds = window.HTMLElement.prototype.getBoundingClientRect;
 window.HTMLElement.prototype.getBoundingClientRect = function(this: HTMLElement) {
   const rect = bounds.call(this);
   const cut = this.parentElement && String(native(this.parentElement)?.style.overflow) === 'hidden';
-  const heights: Record<string, number> = {'recap.area': recapLayout.room + 216 - notices(this), 'turn.page': 200 + recapLayout.panel, 'recap.panel': recapLayout.panel, 'recap.toggle': 44, 'recap.more': 44, 'recap.fold': 44,
+  const heights: Record<string, number> = {'recap.area': recapLayout.room + 216 - recapLayout.footer - (native(this)?.style.bottom ?? 0), 'turn.page': 200 + recapLayout.panel, 'recap.panel': recapLayout.panel, 'recap.toggle': 44, 'recap.more': 44, 'recap.fold': 44,
     'recap.action': this.hidden || cut ? 0 : recapLayout.action};
   const height = heights[this.dataset.id ?? ''];
   return height === undefined ? rect : {...rect, height};
@@ -154,7 +145,7 @@ export async function draw(t: TestContext, node: React.ReactNode, place: HTMLEle
   const root = createRoot(place);
   t.after(() => {
     Object.assign(screen, {width: 375, height: 667, fontScale: 1});
-    Object.assign(recapLayout, {room: 500, action: 0, panel: 0});
+    Object.assign(recapLayout, {room: 500, action: 0, panel: 0, footer: 0});
     return act(() => root.unmount());
   });
   const render = (next: React.ReactNode) => act(() => {
@@ -183,5 +174,9 @@ export function native(element: Element) {
 }
 
 export function measure(element: Element, width: number, height: number) {
+  const footer = (element as HTMLElement).dataset.id === 'turn.actions';
+  if (footer) recapLayout.footer = height;
   native(element).onLayout({nativeEvent: {layout: {width, height}}});
+  const area = footer && main.querySelector('[data-id="recap.area"]');
+  if (area) measure(area, width, recapLayout.room - height);
 }

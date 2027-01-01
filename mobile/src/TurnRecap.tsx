@@ -7,7 +7,7 @@ import {addressed} from './computers.ts';
 import {actorLine, newestFirst, verifiedParts} from './activityGroups';
 import {NamedPlayer} from './NamedPlayer';
 import {ActionResults, describedAction, Tile} from './ActionResults';
-import {Covered, Fold} from './cover';
+import {Cover, Covered} from './cover';
 import {guardNextPress} from './turnDraft';
 import {Control} from './UI';
 import {focusOn} from './FilterSheet';
@@ -82,10 +82,11 @@ export function heightOf(node: unknown) {
 const lastGap = 10;
 
 // Out of sight until the first frame. A clipped list would not do, since iOS reports no height for what it cuts off.
-const unmeasured = {position: 'absolute', width: '100%', opacity: 0} as const;
+const unmeasured = {position: 'absolute', width: '100%', ...Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0}} as const;
 
-/* Finds the newest actions that fit above the turn buttons. `fit` is undefined until they are measured, before the first frame. */
-function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, actions: ReadonlyArray<Action>, end: number) {
+/* Finds the newest actions that fit above the turn buttons. `fit` is undefined until they are measured, before the first frame.
+   With `held`, the last answer stays. */
+function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, actions: ReadonlyArray<Action>, end: number, held: boolean | undefined) {
   const {width, height, fontScale} = useWindowDimensions();
   const panel = React.useRef<React.ComponentRef<typeof View>>(null);
   const heading = React.useRef<React.ComponentRef<typeof View>>(null);
@@ -93,14 +94,14 @@ function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, action
   const button = React.useRef<React.ComponentRef<typeof View>>(null);
   const [resized, resize] = useState(0);
   const key = React.useMemo(() => ({}), [actions, width, height, fontScale, end, resized]);
-  const [fit, setFit] = useState<{key: object; shown: ReadonlySet<Action>; all: boolean}>();
+  const [fit, setFit] = useState<{key: object; shown: ReadonlySet<string>; all: boolean}>();
   const measured = React.useRef<number>(undefined);
   const space = () => {
     const area = heightOf(room?.area.current);
     const page = heightOf(room?.page.current);
     return area && page ? area - layout.gutter - page + heightOf(panel.current) : undefined;
   };
-  const known = fit?.key === key;
+  const known = !!fit && (held || fit.key === key);
   React.useLayoutEffect(() => {
     // The actions that did not fit have no height to measure again.
     if (known) return;
@@ -114,11 +115,11 @@ function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, action
     let used = intro.reduce((sum, size) => sum + size, heightOf(heading.current));
     const all = sizes.reduce((sum, size) => sum + size, used + end) <= left;
     used += heightOf(button.current);
-    const shown = new Set<Action>();
+    const shown = new Set<string>();
     for (const action of [...actions].sort((a, b) => b.at - a.at)) {
       used += sizes[actions.indexOf(action)];
       if (!all && used > left) break;
-      shown.add(action);
+      shown.add(action.key);
     }
     setFit({key, all, shown});
   }, [key, hidden, room, known]);
@@ -137,8 +138,8 @@ function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, action
   return {panel, heading, list, button, fit: known ? fit : undefined};
 }
 
-/* The lines from `from` up to `to` that tell one whole action. A larger `at` is newer. */
-type Action = {id?: string; from: number; to: number; counted: boolean; at: number};
+/* The lines from `from` up to `to` that tell one whole action. A larger `at` is newer, and `key` stays when the game is read again. */
+type Action = {key: string; id?: string; from: number; to: number; counted: boolean; at: number};
 
 /* The actions of a Recap, grouped by player with the newest first, and how many there are. Without a known action every line stands alone. */
 function wholeActions(lines: ReadonlyArray<TurnEntry & DisplayEntry>) {
@@ -155,7 +156,7 @@ function wholeActions(lines: ReadonlyArray<TurnEntry & DisplayEntry>) {
       prior.to = i + 1;
       return;
     }
-    actions.push({id, from: i, to: i + 1, counted: known ? !!id && !seen.has(id) : true, at: 0});
+    actions.push({key: lines[i].generation + ':' + lines[i].ordinal, id, from: i, to: i + 1, counted: known ? !!id && !seen.has(id) : true, at: 0});
     if (id) seen.add(id);
   });
 
@@ -169,9 +170,10 @@ function wholeActions(lines: ReadonlyArray<TurnEntry & DisplayEntry>) {
   return {actions, count: seen.size};
 }
 
-type Props = RecapState & {view: PlayerView; hidden?: boolean; room?: RecapRoom; tight?: boolean; onFold?: (fromEnd: boolean) => void};
+// `held` keeps the actions in view while a sheet, which can belong to one of them, is open.
+type Props = RecapState & {view: PlayerView; hidden?: boolean; held?: boolean; room?: RecapRoom; tight?: boolean; onFold?: (fromEnd: boolean) => void};
 
-export default function TurnRecap({view, full, toggle, locate, hidden, room, tight, onFold}: Props) {
+export default function TurnRecap({view, full, toggle, locate, hidden, held, room, tight, onFold}: Props) {
   // A refresh must not move a pending choice, but it can revoke a seat or a placement.
   const [initial] = useState(view.waitingFor ? view : undefined);
   const {players, turnWindow, color} = initial ?? view;
@@ -190,7 +192,7 @@ export default function TurnRecap({view, full, toggle, locate, hidden, room, tig
     const lines = newestFirst(rows);
     return {...wholeActions(lines), lines, links, start: rows[0]?.generation, end: rows.at(-1)?.generation};
   }, [initial, view, names, spaces, locate, viewer]);
-  const {panel, heading, list, button, fit} = useFit(room, hidden, actions, tight ? lastGap : 0);
+  const {panel, heading, list, button, fit} = useFit(room, hidden, actions, tight ? lastGap : 0, held);
 
   // The button at the end leaves with the press. Folding returns an iPhone to the title of the turn instead.
   const fromEnd = React.useRef(false);
@@ -203,8 +205,9 @@ export default function TurnRecap({view, full, toggle, locate, hidden, room, tig
   const generation = turnWindow.scope !== 'history' && start && start < view.game.generation ? 'Generation ' + start +
     (end && start < end ? ' to Generation ' + end : '') : '';
   const mode: Mode = fit?.all ? 'all' : full ? 'full' : !room || fit && !fit.shown.size ? 'line' : 'short';
+  const measuring = mode === 'short' && !fit;
   const shown = mode === 'short' ? fit?.shown : undefined;
-  const hiding = shown ? actions.filter(action => action.counted && !shown.has(action)).length : 0;
+  const hiding = shown ? actions.filter(action => action.counted && !shown.has(action.key)).length : 0;
   const less = !room || fit?.shown.size === 0 ? 'Hide' : 'Show less';
   const total = count || lines.length;
   const press = (atEnd: boolean) => () => {
@@ -220,13 +223,12 @@ export default function TurnRecap({view, full, toggle, locate, hidden, room, tig
     style={{display: hidden ? 'none' : 'flex', width: '100%', paddingBottom: mode === 'all' && tight ? lastGap : 0}}>
     <RecapHeading ref={heading} count={total} ungrouped={!count} mode={mode} less={less} hiding={hiding}
       toggle={press(false)} />
-    {mode !== 'line' && <View ref={list} collapsable={false} style={mode === 'short' && !fit && unmeasured}>
+    {mode !== 'line' && <View ref={list} collapsable={false} aria-hidden={measuring} pointerEvents={measuring ? 'none' : 'auto'} style={measuring && unmeasured}>
       {(!!generation || turnWindow.incomplete) && <View collapsable={false}>
         {!!generation && <Text style={type.small}>{generation}</Text>}
         {turnWindow.incomplete && <Text style={[type.small, {color: c.warning, marginBottom: 6}]}>Some earlier actions are missing from History</Text>}
       </View>}
-      {actions.map(action => <ActionLines key={lines[action.from].generation + ':' + lines[action.from].ordinal}
-        measuring={mode === 'short' && !fit} hidden={!!shown && !shown.has(action)}>
+      {actions.map(action => <ActionLines key={action.key} measuring={measuring} hidden={!!shown && !shown.has(action.key)}>
         {lines.slice(action.from, action.to).map((entry, j) => {
           const i = action.from + j;
           const actor = entry.actor;
@@ -246,7 +248,7 @@ export default function TurnRecap({view, full, toggle, locate, hidden, room, tig
 
 /* The lines of one action. Out of sight, also before they are measured, they open nothing. */
 function ActionLines({hidden, measuring, children}: {hidden: boolean; measuring: boolean; children: React.ReactNode}) {
-  const [fold] = useState(() => new Fold());
+  const [fold] = useState(() => new Cover());
   React.useLayoutEffect(() => fold.set(hidden || measuring));
   return <View testID="recap.action" collapsable={false} style={hidden && {display: 'none'}}>
     <Covered value={false} by={fold}>{children}</Covered>

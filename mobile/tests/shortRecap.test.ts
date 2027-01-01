@@ -315,38 +315,60 @@ test('a changed room behind another tab is measured on the return', async t => {
 });
 
 test('a notice above the tab bar leaves less room for Recap', async t => {
-  const layout = (height: number) => ({nativeEvent: {layout: {width: 375, height}}});
   const {id, render, shown} = await show(t, page(view(19)));
   const notice = h('span', {}, 'Your last move is saved.');
   await render(page(view(19), {notice}));
-  await act(() => native(id('turn.actions')).onLayout(layout(100)));
+  await act(() => measure(id('turn.actions'), 375, 100));
   assert.equal(shown().length, 1);
   await render(page(view(19)));
-  await act(() => native(id('turn.actions')).onLayout(layout(0)));
+  await act(() => measure(id('turn.actions'), 375, 0));
   assert.equal(shown().length, 3);
 
   // While updates are late, an iPhone keeps the notice over the end of the page.
   await render(page(view(19), {notice, delayed: true}));
   const over = id('turn.scroll').parentElement!.parentElement!.lastElementChild!;
   assert.match(over.textContent!, /last move/);
-  await act(() => native(over).onLayout(layout(100)));
+  await act(() => measure(over, 375, 100));
   assert.equal(shown().length, 1);
   await render(page(view(19)));
   assert.equal(shown().length, 3);
 });
 
-test('a card that is being read stays open when its action loses its room', async t => {
+for (const [room, left] of [[100, 1], [200, 0]]) test('a card that is being read stays and closes when Recap has room for ' + left, async t => {
   const long = view(19);
   long.turnWindow!.entries[32] = {...long.turnWindow!.entries[32], text: 'Luna played Birds', kind: 'card',
     parts: [{text: 'Luna played '}, {text: 'Birds', card: 'Birds'}]} as TurnEntry;
-  const {id, get, tap, shown} = await show(t, page(long));
-  const card = get('[data-id="recap.panel"] [aria-label^="Birds"]');
-  await tap(card);
-  assert.ok(id('reader.face'));
-  recapLayout.room -= 100;
+  const {id, get, render, tap, shown} = await show(t, page(long));
+  await tap(get('[data-id="recap.panel"] [aria-label^="Birds"]'));
+  recapLayout.room -= room;
   await act(() => measure(id('recap.area'), 375, recapLayout.room));
-  assert.equal(shown().length, 1);
-  assert.ok(card.closest('[hidden]') && id('reader.face'));
+
+  // The game can be read again meanwhile.
+  await render(page({...long, game: {...long.game, temperature: -12, spaces: []}}));
+  assert.equal(shown().length, 3);
+  assert.ok(id('reader.face'));
+  await tap(get('aside [aria-label="Done"]'));
+  assert.ok(!id('reader.face'));
+  assert.equal(shown().length, left);
+});
+
+test('Cancel of a picked action shows as many actions as before at once', async t => {
+  const pick = {...menu, options: [question, menu.options[1]]};
+  const {id, tap, shown} = await show(t, page(view(19, {waitingFor: pick})));
+  await tap('option.0');
+  await act(() => measure(id('turn.actions'), 375, 60));
+
+  // The buttons are gone before the phone says so.
+  recapLayout.footer = 0;
+  await tap('choice.change');
+  assert.equal(shown().length, 3);
+});
+
+test('the actions that are still to be measured are out of reach', async t => {
+  const {id} = await show(t, page(view(19)), {room: -216, action: 50});
+  const list = id('recap.action').parentElement!;
+  assert.equal(list.getAttribute('aria-hidden'), 'true');
+  assert.equal(Reflect.get(native(list), 'pointerEvents'), 'none');
 });
 
 test('a press that was on its way to a card opens nothing once the card is out of sight', async t => {

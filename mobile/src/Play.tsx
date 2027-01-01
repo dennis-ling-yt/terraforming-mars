@@ -472,7 +472,7 @@ function Opening({view, prompt, draft, budget, onChange, parts}: OpeningProps & 
 }
 
 const Recap = React.memo(function Recap({view, recap, compact, hidden, onActivity, ...turn}: Pick<Props, 'view' | 'recap'> &
-  Pick<React.ComponentProps<typeof TurnRecap>, 'room' | 'tight' | 'onFold'> & {compact?: boolean; hidden?: boolean; onActivity?: () => void}) {
+  Pick<React.ComponentProps<typeof TurnRecap>, 'room' | 'held' | 'tight' | 'onFold'> & {compact?: boolean; hidden?: boolean; onActivity?: () => void}) {
   const {phase, generation} = view.game;
   if (!viewerSeat(view) || phase === 'end' || phase === 'initial_drafting') return null;
   const drafting = !!draftPrompt(view) || view.waitingFor?.type === 'rankPack';
@@ -834,7 +834,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const serverTitle = offer?.label ?? questionTitle(prompt, view);
   const promptTitle = !serverTitle || drafting && /\$\{\d+\}/.test(serverTitle) ? 'Your turn' : serverTitle;
   const recapPanel = <Recap key="recap" compact={stackedMenu || !choosingAction} view={view} recap={recap} hidden={payable || choosingSpace || picked} onActivity={onActivity}
-    room={menu ? recapRoom : undefined} tight={closeMenu} onFold={onFold} />;
+    room={menu ? recapRoom : undefined} held={sheet} tight={closeMenu} onFold={onFold} />;
   const question = (
     <>
       {prompt.sourceCard && !choosingSpace && !amountOnly(prompt, view) &&
@@ -864,13 +864,13 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   </>;
   const body = (
     <>
-      {menu && <View ref={area} testID="recap.area" collapsable={false} pointerEvents="none" onLayout={checkRoom}
-        style={[StyleSheet.absoluteFill, {bottom: clearance + footer + (overlay ? noticeHeight : 0)}]} />}
       <HeaderBack step={back} />
       {chosen && !finding && <View style={[s.pinned, choosingSpace && {borderBottomWidth: 0}]}>
         <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} disabled={busy} label={cancel.label} onChange={cancel.back} onTitle={onTitle} />
       </View>}
       <View style={[s.grow, singlePage && {marginBottom: clearance}]}>
+        {menu && <View ref={area} testID="recap.area" collapsable={false} pointerEvents="none" onLayout={checkRoom}
+          style={[StyleSheet.absoluteFill, !!overlay && {bottom: noticeHeight}]} />}
         {review && budget && <TabScroll testID="opening.review" {...refresh('turn' + step, active && !reference)}
           contentContainerStyle={content} style={s.grow}>
           <OpeningReview prompt={prompt} draft={draft} budget={budget} go={setStep} />
