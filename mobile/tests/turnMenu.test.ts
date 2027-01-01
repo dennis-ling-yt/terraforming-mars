@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {act, createElement as h, type ComponentProps} from 'react';
-import {draw, measure, native, screen} from './draw.ts';
+import {draw, measure, native, recapLayout, screen} from './draw.ts';
 import {c, layout, phoneScale, size} from '../src/design.ts';
 import {emptyPayment, type Action, type PlayerView, type Prompt} from '../src/game.ts';
 
@@ -424,10 +424,11 @@ for (const [height, close] of [[667, true], [956, false]] as const) {
       ]}} as unknown as PlayerView;
     const root = menu([pass, sell, standard, fund, projects, action, heat, claim]);
     Object.assign(screen, {width: close ? 375 : 440, height, fontScale: 1});
+    recapLayout.room = 0;
     const {id, tap} = await draw(t, page(root, state));
     const gap = () => native(id('option.7').closest('[data-id="turn.scroll"]')!.firstElementChild!).style.gap;
     const scale = phoneScale(screen.width);
-    assert.equal(gap(), 14 * scale);
+    assert.equal(gap(), (close ? 4 : 14) * scale);
     await tap('recap.toggle');
     assert.equal(gap(), (close ? 4 : 14) * scale);
     const {minHeight, paddingVertical} = native(id('option.7')).style;

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createElement as h} from 'react';
+import {act, createElement as h} from 'react';
 import type {PlayerView, PublicPlayer} from '../src/game.ts';
 import {c, playerColors} from '../src/design.ts';
-import {draw, native, screen} from './draw.ts';
+import {review} from '../src/gameReview.ts';
+import {serviceClock} from '../src/serviceClock.ts';
+import {draw, native, renders, screen} from './draw.ts';
 
 const {AllPlayers} = await import('../src/PlayerComparison.tsx');
 
@@ -50,23 +52,20 @@ test('current public values use the authorized score, hand counts and signed sto
   }
 });
 
-test('private scores stay out of both visible and spoken values when the viewer changes', async t => {
+test('the score column stays away while scores are private, whoever looks', async t => {
   const view = game(2);
   view.game.gameOptions.showVP = 'yours';
   const {main, id, text, render} = await draw(t, comparison(view));
-  assert.equal(text(id('comparison.red.vp')), '0');
-  assert.equal(text(id('comparison.green.vp')), 'Hidden');
-  assert.match(label(id('comparison.green.vp')), /^Nova, .*Victory points Hidden/);
-  assert.doesNotMatch(main.innerHTML, /750|751/);
+  const none = () => assert.doesNotMatch(main.innerHTML, /comparison\.[a-z]+\.vp|Victory points|Hidden|750|751/);
+  none();
   await render(comparison({...view, color: 'green', thisPlayer: view.players[1]}));
-  assert.equal(text(id('comparison.green.vp')), '751');
-  assert.equal(text(id('comparison.red.vp')), 'Hidden');
-  assert.doesNotMatch(main.innerHTML, /750/);
+  none();
   view.game.gameOptions.showVP = 'none';
   await render(comparison(view));
-  assert.equal(text(id('comparison.red.vp')), 'Hidden');
-  assert.equal(text(id('comparison.green.vp')), 'Hidden');
-  assert.doesNotMatch(main.innerHTML, /Victory points [0-9]|750|751/);
+  none();
+  view.game.phase = 'end';
+  await render(comparison({...view}));
+  assert.equal(text(id('comparison.green.vp')), '751');
 });
 
 test('a replacement in the same color never inherits the former private score', async t => {
@@ -75,7 +74,7 @@ test('a replacement in the same color never inherits the former private score', 
   view.thisPlayer.victoryPointsBreakdown.total = 915;
   view.game.gameOptions.showVP = 'yours';
   const {main, id, text, render} = await draw(t, comparison(view));
-  assert.equal(text(id('comparison.red.vp')), 'Hidden');
+  assert.ok(!id('comparison.red.vp'));
   assert.doesNotMatch(main.innerHTML, /915|750/);
   view.game.gameOptions.showVP = 'all';
   await render(comparison(view));
@@ -183,16 +182,10 @@ for (const [width, fontScale] of [[375, 1], [375, 1.6], [440, 1], [440, 1.6]]) {
     score('Luna', '31');
     view.game.gameOptions.showVP = 'yours';
     await render(comparison(view));
-    score('Sol', '26');
-    score('Luna', 'Hidden');
-    score('Nova', 'Hidden');
-    for (const cell of main.querySelectorAll<HTMLElement>('[aria-label*=", Victory points "]')) {
-      assert.doesNotMatch(text(cell.querySelector('[data-id$=".vp"]')!), /31|751/);
-    }
+    assert.doesNotMatch(main.innerHTML, /\.vp"|Victory points|751/);
     view.players.push({...view.players[0]});
     await render(comparison(view));
-    score('Sol', 'Hidden');
-    assert.ok(!get('[aria-label$="Victory points 26"]'));
+    assert.doesNotMatch(main.innerHTML, /\.vp"|Victory points|751/);
   });
 
   test('an incomplete Overview seat has no invented number or private score at ' + size, async t => {
@@ -202,8 +195,178 @@ for (const [width, fontScale] of [[375, 1], [375, 1.6], [440, 1], [440, 1.6]]) {
     Reflect.deleteProperty(view.players[0], 'name');
     Reflect.deleteProperty(view.players[0], 'color');
     const {get, text} = await draw(t, comparison(view));
-    const unknown = get('[aria-label^="Unknown player"][aria-label*="Victory points Hidden"]');
+    const unknown = get('[aria-label^="Unknown player"]');
     assert.ok(unknown);
     assert.doesNotMatch(label(unknown) + text(), /undefined|Seat 0/);
   });
 }
+
+const now = Date.UTC(2027, 0, 1);
+const minute = 60000;
+
+function timed() {
+  const view = game();
+  Object.assign(view.game, {startedAt: now - 2885 * minute, passedPlayers: []});
+  view.players[0].timeTaken = {total: 134 * minute + 59000};
+  view.players[1].computer = 'normal';
+  view.players[2].timeTaken = {total: 132 * minute, since: now - 30000};
+  return view;
+}
+
+test('Overview tells the length of the game and the time each person has taken, and keeps both current', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now});
+  screen.width = 375;
+  const {id, text, tap} = await draw(t, comparison(timed()));
+  const column = () => ['red', 'green', 'yellow'].map(color => text(id('comparison.' + color + '.time')));
+  assert.deepEqual(column(), ['2h 14m', '', '2h 12m']);
+  assert.equal(text(id('comparison.length')), 'Game length 2d');
+  assert.match(label(id('comparison.red.time')), /Time taken 2 hours 14 minutes/);
+  assert.match(label(id('comparison.green.time')), /Time taken unavailable/);
+
+  // Only the row of the player who is waited for and the length change with the clock.
+  renders.length = 0;
+  await act(async () => t.mock.timers.tick(29999));
+  assert.deepEqual(renders, []);
+  await act(async () => t.mock.timers.tick(1));
+  assert.deepEqual(column(), ['2h 14m', '', '2h 13m']);
+  assert.match(label(id('comparison.yellow.time')), /Time taken 2 hours 13 minutes/);
+  assert.ok(!renders.some(({name}) => name === 'AllPlayers'));
+  assert.equal(renders.filter(({name}) => name === 'Clock').length, 1);
+
+  // Sorted by time, the rows change places when one player passes another.
+  const order = () => [...id('comparison').querySelectorAll('[data-id^="comparison.row."]')].map(row => row.getAttribute('data-id')!.slice(15));
+  await tap('comparison.sort.time');
+  assert.deepEqual(order(), ['red', 'yellow', 'green']);
+  for (let i = 0; i < 3; i++) await act(async () => t.mock.timers.tick(minute));
+  assert.deepEqual(order(), ['yellow', 'red', 'green']);
+  for (let i = 0; i < 60; i++) await act(async () => t.mock.timers.tick(minute));
+  assert.equal(text(id('comparison.length')), 'Game length 2d 1h');
+});
+
+test('a first minute shows seconds, and a phone whose clock is behind never shows less than none', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now});
+  const view = timed();
+  view.game.startedAt = now + 5000;
+  view.players[0].timeTaken = {total: 0, since: now + 5000};
+  const {id, text} = await draw(t, comparison(view));
+  assert.equal(text(id('comparison.red.time')), '0s');
+  assert.equal(text(id('comparison.length')), 'Game length 0s');
+  for (let i = 0; i < 8; i++) await act(async () => t.mock.timers.tick(1000));
+  assert.equal(text(id('comparison.red.time')), '3s');
+});
+
+test('a phone whose clock is behind waits for it, also when one player is about to pass another', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now});
+  const view = timed();
+  view.players[0].timeTaken = {total: 2 * minute - 1, since: now + 5000};
+  const {id, text, tap} = await draw(t, comparison(view));
+  await tap('comparison.sort.time');
+  renders.length = 0;
+  for (let i = 0; i < 4999; i += 100) await act(async () => t.mock.timers.tick(100));
+  assert.ok(!renders.some(({name, within}) => name === 'AllPlayers' || name === 'Text' && within?.dataset.id === 'comparison.red.time'));
+  assert.equal(text(id('comparison.red.time')), '1m');
+  await act(async () => t.mock.timers.tick(200));
+  assert.equal(text(id('comparison.red.time')), '2m');
+});
+
+test('times follow the clock of the service when this phone is minutes off', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now});
+  const answer = (ahead: number) => serviceClock.read(new Date(Date.now() + ahead).toUTCString());
+  t.after(() => answer(0));
+  const view = timed();
+  view.players[2].timeTaken = {total: 0, since: now - 30000};
+  answer(-3 * minute);
+  const behind = await draw(t, comparison(view));
+  assert.equal(behind.text(behind.id('comparison.yellow.time')), '0s');
+  await behind.close();
+  answer(3 * minute);
+  const ahead = await draw(t, comparison(view));
+  assert.equal(ahead.text(ahead.id('comparison.yellow.time')), '3m');
+  await ahead.close();
+  answer(2000);
+  const close = await draw(t, comparison(view));
+  assert.equal(close.text(close.id('comparison.yellow.time')), '30s');
+});
+
+test('a finished game tells the times of its review', async t => {
+  const view = timed();
+  view.game.phase = 'end';
+  view.game.endedAt = view.game.startedAt! + 90 * minute;
+  for (const player of view.players) delete player.timeTaken;
+  view.players[0].responseSummary = {elapsedMs: 192000, responses: 4};
+  const {id, text} = await draw(t, comparison(view));
+  const [time] = review(view)!.rows.find(row => row.color === 'red')!.responseValues!;
+  assert.equal(time.value, '3m 12s');
+  assert.equal(text(id('comparison.red.time')), time.value);
+  assert.equal(text(id('comparison.yellow.time')), '');
+  assert.equal(text(id('comparison.length')), 'Game length 1h 30m');
+});
+
+test('without times from the service Overview stays as it was', async t => {
+  const view = timed();
+  const order = () => [...id('comparison').querySelectorAll('[data-id^="comparison.row."]')].map(row => row.getAttribute('data-id'));
+  const {id, main, render, tap} = await draw(t, comparison(view));
+  const seats = order();
+  await tap('comparison.sort.time');
+  assert.notDeepEqual(order(), seats);
+  const {startedAt, ...untimed} = view.game;
+  await render(comparison({...view, game: untimed} as typeof view));
+  assert.equal(main.querySelector('[data-id="comparison.sort.time"]'), null);
+  assert.equal(main.querySelector('[data-id="comparison.length"]'), null);
+  assert.deepEqual(order(), seats);
+  await render(comparison({...view, players: view.players.map(({timeTaken, ...player}) => player)} as typeof view));
+  assert.equal(main.querySelector('[data-id="comparison.sort.time"]'), null);
+  assert.ok(id('comparison.length'));
+});
+
+// The last number is how many columns the first part has.
+for (const [width, fontScale, times, letters, columns] of [
+  [375, 1, true, 10, 5], [375, 1, false, 10, 4], [375, 1.35, true, 8, 3], [375, 1.35, false, 8, 4],
+  [440, 1, true, 12, 5], [440, 1.35, true, 8, 3], [440, 1.35, false, 8, 4], [440, 1.65, false, 8, 2],
+] as const) {
+  test(`names get the room of a private score at ${width} scale ${fontScale} ${times ? 'with' : 'without'} times`, async t => {
+    t.mock.timers.enable({apis: ['Date'], now});
+    Object.assign(screen, {width, fontScale});
+    const view = game();
+    view.game.gameOptions.showVP = 'yours';
+    view.game.startedAt = now;
+    view.players[1].name = 'bartholomew_whitlock';
+    if (times) for (const player of view.players) player.timeTaken = {total: 1439 * minute};
+    const {id, text} = await draw(t, comparison(view));
+    const name = text(id('comparison.green.name'));
+    assert.ok(name.replace('…', '').length >= letters, name);
+    assert.equal(id('comparison.reset').parentElement!.children.length - 1, columns);
+  });
+}
+
+test('a time of 100 days or more tells only the days', async t => {
+  const view = timed();
+  view.players[0].timeTaken = {total: 124 * 1440 * minute + 23 * 60 * minute};
+  const {id, text} = await draw(t, comparison(view));
+  assert.equal(text(id('comparison.red.time')), '124d');
+  assert.match(label(id('comparison.red.time')), /124 days 23 hours/);
+});
+
+test('five players keep their time in one table on a small phone', async t => {
+  t.mock.timers.enable({apis: ['Date'], now});
+  Object.assign(screen, {width: 375, fontScale: 1});
+  const view = game(5);
+  view.game.startedAt = now;
+  for (const player of view.players) player.timeTaken = {total: 1439 * minute};
+  const {id, main, text} = await draw(t, comparison(view));
+  assert.equal(text(id('comparison.red.time')), '23h 59m');
+  assert.equal(main.querySelectorAll('[data-id^="comparison.row."]').length, 5);
+});
+
+test('Overview on screen follows a correction of the clock', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now});
+  const answer = (ahead: number) => serviceClock.read(new Date(Date.now() + ahead).toUTCString());
+  t.after(() => act(() => answer(0)));
+  const view = timed();
+  view.players[2].timeTaken = {total: 0, since: now + 3 * minute};
+  const {id, text} = await draw(t, comparison(view));
+  assert.equal(text(id('comparison.yellow.time')), '0s');
+  await act(() => answer(3 * minute));
+  await act(async () => t.mock.timers.tick(5000));
+  assert.equal(text(id('comparison.yellow.time')), '5s');
+});

@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {DurableObject} from 'cloudflare:workers';
 import {historyEntry, recapPreview} from '../server/log.mjs';
 import {seatOrder} from '../server/turns.mjs';
+import {colors, fullName} from '../src/game.ts';
 import {check, requireRanking, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
 import {alarmFailure, checkProgress, computerPaused, prepareFailed} from './monitor.mjs';
@@ -63,8 +64,8 @@ function versioned(name, text) {
 }
 
 // The finished text of the view of the seat at `i`, from what inspect returned for `state`.
-function finished(table, i, {views, log, state}) {
-  return versioned(table.players[i].name, JSON.stringify(publicView(views[i], log, shown(table), state)));
+function finished(table, i, {views, log, summary, state}) {
+  return versioned(table.players[i].name, JSON.stringify(publicView(views[i], log, shown(table), state, summary.pending)));
 }
 
 function versionOf(text) {
@@ -76,7 +77,8 @@ function genuine(name, text) {
 }
 
 // Never send the internal engine IDs or the other seats' private views to a phone.
-export function publicView(view, log, table, state) {
+// `pending` holds the decisions that the save itself asks for.
+export function publicView(view, log, table, state, pending) {
   const {id, game, players, thisPlayer, ...rest} = view;
   const {revision} = state;
   const {players: seats, computerStatus} = table;
@@ -87,20 +89,29 @@ export function publicView(view, log, table, state) {
     const computer = seats.find(p => p.name === player.name)?.computer;
     return computer ? {...player, computer} : player;
   };
-  // Match the lobby's invitation status. A turn owner can differ from the
-  // player answering a card, so keep the pending decision metadata private.
+  // Match the lobby's invitation status. A turn owner can differ from the player answering a card.
   const invitedNames = seats.filter(seat => !seat.joined).map(seat => seat.name);
   const visible = players.map(strip);
-  if (game.phase === 'end' && table.phase === 'end' && table.responseRevision === revision) {
-    const tracked = trackedSeats(table, p => p.joined && p.pending === null &&
+
+  // Say who is waited for and since when, and nothing about the decision.
+  const ended = game.phase === 'end';
+  if (ended === (table.phase === 'end') && table.responseRevision === revision) {
+    const tracked = trackedSeats(table, (p, i) => p.joined && p.pending === pending[i] &&
       seats.filter(s => s.name === p.name).length === 1 && visible.filter(v => v.name === p.name).length === 1);
     for (const player of visible) {
       const owner = seats.find(p => p.name === player.name);
       if (!tracked.has(owner)) continue;
-      const {elapsedMs, responses} = owner.responseTime;
-      player.responseSummary = {elapsedMs, responses};
+      const {elapsedMs, responses, startedAt} = owner.responseTime;
+      if (ended) player.responseSummary = {elapsedMs, responses};
+      else player.timeTaken = {total: elapsedMs, since: startedAt};
     }
   }
+
+  // A view keeps its version while nothing happens, so it holds times and never a running clock.
+  // The engine writes the last line of its log when the game ends.
+  const startedAt = state.saved.createdTimeMs;
+  const endedAt = ended ? log.at(-1)?.timestamp : undefined;
+  if (nonnegative(startedAt) && (!ended || endedAt >= startedAt)) Object.assign(board, {startedAt, endedAt});
   return {...rest, marker: changeMarker(revision, table), computerStatus, invitedNames,
     game: board, players: visible, thisPlayer: strip(thisPlayer)};
 }
@@ -130,7 +141,7 @@ function solo(table) {
   return table.players.filter(p => !p.computer).length === 1;
 }
 
-function summary(table, seat) {
+function summary(table, seat, result) {
   const {id, title, players, phase, generation} = table;
   // The directory checks this exact order when retrying an interrupted create.
   // Existing saves already have the original order and no inviteIndex.
@@ -144,7 +155,21 @@ function summary(table, seat) {
   if (table.fastMode) game.fastMode = true;
   if (seat.joined) Object.assign(game, {phase, generation, turn: !!seat.pending});
   if (seat.joined && !seat.pending && table.waiting && players.every(p => p.joined)) game.waiting = table.waiting;
-  return {game, alerts: seat.alerts.map(alert => ({...alert, table: id, title}))};
+  if (seat.joined && phase === 'end') {
+    if (result?.rows) game.result = result.rows;
+  } else if (seat.joined) {
+    const named = player => ({name: player.name, color: colors[players.indexOf(player)]});
+    const roster = {color: named(seat).color, players: invites.map(named)};
+
+    // Computers that play or are stuck have their own status.
+    game.waits = roster.players.filter((_, i) => invites[i].pending && invites[i] !== seat && !invites[i].computer)
+      .map(p => ({name: p.name, label: fullName(roster, p)}));
+    game.computerStatus = table.computerStatus;
+  }
+
+  // A game that ended before the list showed results has no ranking yet, and one that this build cannot read stays without.
+  const unranked = seat.joined && phase === 'end' && !result?.rows && result?.build !== build;
+  return {game, unranked, alerts: seat.alerts.map(alert => ({...alert, table: id, title}))};
 }
 
 export class Table extends DurableObject {
@@ -155,6 +180,7 @@ export class Table extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS game (id INTEGER PRIMARY KEY, state TEXT, meta TEXT)');
 
     // Finished views for the first request after a quiet period. A game opens without them.
+    // The second row holds the final ranking for the list of games.
     try {
       this.sql.exec('CREATE TABLE IF NOT EXISTS views (id INTEGER PRIMARY KEY, row TEXT)');
     } catch { /* Every use of the table expects this. */ }
@@ -215,10 +241,10 @@ export class Table extends DurableObject {
     const state = this.state(table);
 
     // What proved this save is what a read builds, unless loadTurn replaced the save's prompt.
-    const {views, log} = (state === this.kept.parsed && this.kept.proof) || rules().inspect(state, true, seats);
-    this.kept.log = log;
+    const made = (state === this.kept.parsed && this.kept.proof) || rules().inspect(state, true, seats);
+    this.kept.log = made.log;
     for (const i of seats) {
-      this.kept.views[i] = finished(table, i, {views, log, state});
+      this.kept.views[i] = finished(table, i, {...made, state});
       this.kept.stored = false;
     }
   }
@@ -263,6 +289,44 @@ export class Table extends DurableObject {
       this.unprepared = true;
       prepareFailed(table?.id);
     }
+  }
+
+  // Names the save that a ranking belongs to. A game that was put back can end another way.
+  ending() {
+    return createHash('sha256').update(this.sql.exec('SELECT state FROM game WHERE id=1').one().state).digest('hex');
+  }
+
+  ranking() {
+    try {
+      const ranking = JSON.parse(this.sql.exec('SELECT row FROM views WHERE id=2').one().row);
+      if (ranking.ending === this.ending()) return ranking;
+    } catch { /* The game goes on, or it ended before rankings were kept. */ }
+  }
+
+  // Keeps the final ranking, or that this build cannot tell it. Never writes the game row.
+  keepRanking(view) {
+    // Every player reads the same rows, so no label takes the seat of this view for the reader's own.
+    const rows = view && rules().finalRanking(view).map(({player, rank}) =>
+      ({name: player.name, label: fullName({players: view.players}, player), rank, points: player.victoryPointsBreakdown?.total}));
+    const known = !!rows?.length && rows.every(row => row.rank !== undefined);
+    this.sql.exec('INSERT OR REPLACE INTO views VALUES (2,?)', JSON.stringify({ending: this.ending(), ...known ? {rows} : {build}}));
+    return known;
+  }
+
+  // Ranks a game that ended before rankings were kept. Returns whether the list has something new.
+  rank() {
+    const {kept} = this;
+    let view;
+    try {
+      const table = this.current();
+      if (table.phase !== 'end') return false;
+      const seat = table.players.findIndex(p => !p.computer);
+      view = rules().inspect(this.state(table), true, [seat]).views[seat];
+    } catch { /* This build cannot read the game. */ }
+
+    // Other finished games of the same list are read next, so do not hold on to this one.
+    if (!kept) this.kept = undefined;
+    return this.keepRanking(view);
   }
 
   plan(table, actor) {
@@ -321,8 +385,14 @@ export class Table extends DurableObject {
     const {views, log, summary} = rules().inspect(next.state, true, people);
     boardSummary(table, summary, prior, move?.seat, required);
     if (table.responseRevision !== undefined) table.responseRevision = next.state.revision;
-    await this.persist(table, next.state, actor, {views, log});
-    return {views, log, state: next.state};
+    const proof = {views, log, summary};
+    await this.persist(table, next.state, actor, proof);
+    if (summary.phase === 'end') {
+      try {
+        this.keepRanking(views[people[0]]);
+      } catch { /* The list asks for it again. */ }
+    }
+    return {...proof, state: next.state};
   }
 
   static seatOrder = seatOrder;
@@ -423,7 +493,7 @@ export class Table extends DurableObject {
         }
         if (updated || resume) await this.persist(table);
         else if (this.live) checkProgress(table);
-        return summary(table, seat);
+        return summary(table, seat, table.phase === 'end' ? this.ranking() : undefined);
       }
       if (table.stackRanking && (path === '/join' || path === '/view')) requireRanking(body.supportsStackRanking);
       if (path === '/join') {

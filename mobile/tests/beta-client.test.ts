@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 import test from 'node:test';
+import {serviceClock} from '../src/serviceClock.ts';
 
 // Load the Expo client as separate builds in this test process. The fake store
 // returns the key it was asked for, without reading a device or storing a session.
@@ -99,6 +100,22 @@ test('joining, claiming and reading a game say that this app can rank packs', as
   });
   for (const path of ['/join', '/claim', '/view', '/move']) await service.request('', path, {id: 'one'});
   assert.deepEqual(bodies, [...Array(3).fill({id: 'one', supportsStackRanking: true}), {id: 'one'}]);
+});
+
+test('an answer that arrived before the caller gave up does not set the clock', async t => {
+  const service = await client('https://table.invalid', '1');
+  const now = Date.UTC(2027, 0, 1);
+  t.mock.timers.enable({apis: ['Date'], now});
+  let send = (_: Response) => {};
+  t.mock.method(globalThis, 'fetch', () => new Promise<Response>(resolve => {send = resolve;}));
+  for (const [stop, expected] of [[true, 0], [false, -60000]] as const) {
+    const gone = new AbortController();
+    const read = service.request('', '/changes', {}, gone.signal);
+    send(Response.json({}, {headers: {Date: new Date(now - 60000).toUTCString()}}));
+    if (stop) gone.abort();
+    await (stop ? assert.rejects(read) : read);
+    assert.equal(serviceClock.correction(), expected);
+  }
 });
 
 test('timed out moves cancel the pending request and a stale retry preserves the conflict status', async t => {

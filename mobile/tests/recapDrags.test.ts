@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
-import {draw, native, screen} from './draw.ts';
+import {draw, native, recapLayout, screen} from './draw.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
@@ -77,8 +77,9 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
   for (const control of ['Fish', 'Hide', 'Show']) {
     test(control + ' ignores a drag and accepts the next tap at ' + width, async t => {
       Object.assign(screen, {width, height});
+      if (control !== 'Fish') recapLayout.room = 0;
       const {id, get, release, tap} = await game(t);
-      if (control === 'Show') await tap('recap.toggle');
+      if (control === 'Hide') await tap('recap.toggle');
       const target = control === 'Fish' ? get('[aria-label="Fish"]') : id('recap.toggle');
       const activated = () => control === 'Fish' ? !!id('reader.face') : state(target).expanded === (control === 'Show');
       await release(target, 13.5);

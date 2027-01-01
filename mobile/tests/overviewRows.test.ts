@@ -17,11 +17,11 @@ for (const width of [375, 440]) {
     const players = colors.map((color, i) => ({color, name: ['atlas', 'alexandramontgomery', 'terra', 'ares', 'sol'][i],
       victoryPointsBreakdown: {total: 26}, terraformRating: 20, cardsInHandNbr: 4}));
     const view = {players, color: 'black', thisPlayer: players[4], game: {phase: 'action', gameOptions: {showVP: 'yours'}}} as PlayerView;
-    const {id, text, render} = await draw(t, h(AllPlayers, {view, select() {}}));
+    const {id, render} = await draw(t, h(AllPlayers, {view, select() {}}));
     for (const fontScale of [1, 1.6, 2, 1]) {
       screen.fontScale = fontScale;
       await render(h(AllPlayers, {view, select() {}}));
-      for (const key of ['tr', 'hand', 'played', 'megacredits', 'vp']) {
+      for (const key of ['tr', 'hand', 'played', 'megacredits']) {
         const heading = id('comparison.sort.' + key);
         for (const color of colors) {
           const cell = id('comparison.' + color + '.' + key);
@@ -31,8 +31,7 @@ for (const width of [375, 440]) {
           assert.ok(native(heading).style.width >= 44);
         }
       }
-      assert.equal(text(id('comparison.green.vp')), 'Hidden');
-      assert.equal(text(id('comparison.black.vp')), '26');
+      assert.ok(!id('comparison.sort.vp') && !id('comparison.black.vp'));
     }
   });
 }

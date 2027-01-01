@@ -1,6 +1,5 @@
 import {targets} from './printedTargets.ts';
 import assert from 'node:assert/strict';
-import {assertProtectedRow} from './protectedRow.ts';
 import {test} from 'node:test';
 import {act, Fragment, createElement as h, useState} from 'react';
 import {draw, native, screen} from './draw.ts';
@@ -62,7 +61,7 @@ for (const mode of ['hand', 'picker']) {
     assert.equal(event.dataset.role, 'button');
     assert.equal(event.getAttribute('aria-label'), 'Event, 1 card');
     assert.equal(state(event).selected, false);
-    assert.ok(native(event).style.minWidth >= layout.tap && native(event).style.minHeight >= layout.tap);
+    assert.ok(native(event).style.minHeight >= layout.tap);
     assert.equal(id('filters.tag.space').getAttribute('aria-label'), 'Space, 2 cards');
     assert.equal(id('filters.tag.science').getAttribute('aria-label'), 'Science, 1 card');
     const face = id('details.Asteroid').parentElement!;
@@ -104,17 +103,15 @@ for (const mode of ['hand', 'picker']) {
   });
 }
 
-test('crowded inactive Hand scrolls independently and a zero-count tag stays removable', async t => {
+test('crowded inactive Hand shows every tag and a zero-count tag stays removable', async t => {
   screen.fontScale = 2.2;
   const waiting = {...view, waitingFor: undefined, thisPlayer: {...view.thisPlayer, isActive: false},
     cardsInHand: [...cards, {name: 'Sponsors'}, {name: 'Ganymede Colony'}, {name: 'Algae'}]};
   const {tap, id, text, render} = await draw(t, play(waiting));
   await tap('tab.2');
   const row = id('filters.tagRow');
-  assert.ok(Reflect.get(native(row), 'horizontal'));
-  assert.ok(row.querySelectorAll('button').length >= 8);
-  assert.ok(!row.contains(id('filters.sort')));
-  assertProtectedRow(row);
+  assert.ok([row, ...row.querySelectorAll('div')].every(node => !Reflect.get(native(node), 'horizontal')));
+  assert.ok(row.querySelectorAll('[data-id^="filters.tag."]').length >= 8);
   assert.ok(state(id('filters.ready')).disabled);
   await tap('filters.sort');
   await tap('filters.order.name');
@@ -279,7 +276,6 @@ for (const mode of ['hand', 'picker', 'played'] as const) {
         assert.equal(!!button.querySelector('[data-icon="checkmark"]'), selected.includes(tag));
       }
       if (mode === 'played') {
-        assert.match(list.textContent!, tool('query') ? /Board totals/ : /Totals/);
         assert.equal(tool('tag.science').getAttribute('aria-label'), 'Science ×2');
         assert.equal(tool('tag.building').getAttribute('aria-label'), 'Building ×2');
         assert.ok(list.querySelector('[aria-label="Wild ×3"]'));
@@ -290,7 +286,7 @@ for (const mode of ['hand', 'picker', 'played'] as const) {
     check(['science']);
     await tap(tool('search'));
     check(['science']);
-    assert.ok(tool('query').compareDocumentPosition(tool('tagRow')) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.ok(tool('query').compareDocumentPosition(tool('tag.science')) & window.Node.DOCUMENT_POSITION_FOLLOWING);
     await act(() => Reflect.get(native(tool('query')), 'onChangeText')('mine'));
     check(['science']);
     assert.deepEqual(order(list), []);
@@ -312,13 +308,12 @@ test('the narrow Board keeps room for filters and explains printed tags on event
   const {id, tap, text} = await draw(t, h(CardList, {
     mode: 'played', view, player: owner, cards: tableau, draft: {},
   }));
-  assert.equal(id('board.tags').firstElementChild!.textContent, 'Totals');
+  assert.ok(id('filters.tagRow').contains(id('filters.tag.earth')));
   assert.match(text(), /Events only add to the event count/);
   await tap('filters.tag.earth');
   assert.deepEqual(order(id('cards.played')), ['Import of Advanced GHG']);
   assert.equal(id('filters.tag.earth').getAttribute('aria-label'), 'Earth ×0');
   await tap('filters.search');
-  assert.match(text(), /Board totals/);
   assert.match(text(), /Events only add to the event count/);
   await tap('filters.tag.earth');
   assert.equal(order(id('cards.played')).length, 2);

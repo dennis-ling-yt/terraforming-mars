@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import type {Home, Table} from '../src/client.ts';
 import type {PlayerView} from '../src/game.ts';
 import {
-  attemptedMove, canOfferAlerts, friendFields, invitation, lobbySections,
+  attemptedMove, canOfferAlerts, friendFields, gameResult, gameStatus, invitation, lobbySections,
   moveUpdate, pendingPlayers, usernameState,
 } from '../src/lobby.ts';
 import {decisionKey, SessionDrafts} from '../src/turnDraft.ts';
@@ -53,6 +53,40 @@ test('signup keeps short legal input neutral until blur and rejects invalid char
     assert.deepEqual(usernameState(invalid, false), {valid: false, error: true});
   }
   assert.deepEqual(usernameState(' Lu_Na9 ', true), {valid: true, error: false});
+});
+
+test('a game in progress says whose move it is or who it waits for, and nothing it was not told', () => {
+  const waiting = {...game, turn: false};
+  const cases: Array<[Partial<Table>, string]> = [
+    [{turn: true, waits: [{name: 'nova', label: 'nova'}]}, 'Your turn'],
+    [{waits: [{name: 'nova', label: 'nova'}]}, 'Waiting for nova'],
+    [{waits: [{name: 'nova', label: 'nova'}, {name: 'vega', label: 'vega'}]}, 'Waiting for nova and vega'],
+    [{waits: [{name: 'nova', label: 'nova'}, {name: 'vega', label: 'vega'}, {name: 'atlas', label: 'atlas'}]}, 'Waiting for nova, vega and atlas'],
+    [{waits: [], computerStatus: 'playing'}, 'Computers are playing…'],
+    [{waits: [], computerStatus: 'paused'}, 'Computer turn paused'],
+    [{waits: [{name: 'nova', label: 'nova'}], computerStatus: 'paused'}, 'Computer turn paused'],
+    [{turn: true, waits: [], computerStatus: 'paused'}, 'Your turn'],
+    [{waits: [{name: 'nova', label: 'nova'}], computerStatus: 'playing'}, 'Waiting for nova'],
+    [{waits: []}, ''],
+    [{turn: true}, ''],
+    [{waits: [{name: 'nova', label: 'nova'}], offline: true}, ''],
+    [{waits: [{name: 'nova', label: 'nova'}], joined: false}, ''],
+  ];
+  for (const [patch, expected] of cases) assert.equal(gameStatus({...waiting, ...patch}), expected, JSON.stringify(patch));
+});
+
+test('a finished game tells the place and points of the player and the winner, with shared places', () => {
+  const result = (...rows: Array<[string, number, number]>) =>
+    gameResult({...game, phase: 'end', result: rows.map(([name, rank, points]) => ({name, label: name, rank, points}))}, 'sol')?.text;
+  assert.equal(result(['sol', 1, 84], ['nova', 2, 71]), 'Won · 84 VP');
+  assert.equal(result(['nova', 1, 84], ['sol', 2, 71]), '2nd · 71 VP, nova won with 84');
+  assert.equal(result(['nova', 1, 84], ['vega', 2, 80], ['sol', 3, 71]), '3rd · 71 VP, nova won with 84');
+  assert.equal(result(['nova', 1, 84], ['sol', 4, 71], ['vega', 4, 71]), 'Tied 4th · 71 VP, nova won with 84');
+  assert.equal(result(['nova', 1, 84], ['sol', 1, 84], ['vega', 3, 71]), 'Tied for first with nova · 84 VP');
+  assert.equal(result(['nova', 1, 84], ['vega', 1, 84], ['sol', 3, 71]), '3rd · 71 VP, nova and vega tied for first with 84');
+  assert.equal(result(['nova', 1, 84]), undefined);
+  assert.equal(gameResult({...game, result: [{name: 'sol', label: 'sol', rank: 1, points: 84}]}, 'sol'), undefined);
+  assert.equal(gameResult({...game, phase: 'end'}, 'sol'), undefined);
 });
 
 test('offer alerts for a joined active beta game, never for an invitation, finished or offline game', () => {

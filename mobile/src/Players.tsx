@@ -370,80 +370,7 @@ export function rowPages(keys: string[], widths: Record<string, number>, viewpor
   return {styles, stops, targets, widths};
 }
 
-type RowPage = {from: number; to: number; room: number};
-
-/* Splits a row into pages of whole items, at most `most` on each. The last page starts early enough to be full too. */
-function wholePages(sizes: number[], viewport: number, gap: number, most: number) {
-  const pages: RowPage[] = [];
-  for (let from = 0; from < sizes.length; from = pages[pages.length - 1].to + 1) {
-    const page = {from, to: from, room: viewport - sizes[from]};
-    while (page.to < sizes.length - 1 && page.to - from + 1 < most && sizes[page.to + 1] + gap <= page.room) {
-      page.room -= sizes[++page.to] + gap;
-    }
-    pages.push(page);
-  }
-  const end = pages[pages.length - 1];
-  while (end.from > 0 && end.to - end.from + 1 < most && sizes[end.from - 1] + gap <= end.room) {
-    end.room -= sizes[--end.from] + gap;
-  }
-  return pages;
-}
-
-/* Shares the free space of every page between the gaps, and tells how much wider than the others the widest gap is. */
-function evenGaps(pages: RowPage[], gap: number) {
-  const end = pages[pages.length - 1];
-  const shared = pages.filter(({from, to}) => to > from);
-  const even = shared.length ? Math.min(...shared.map(({from, to, room}) => room / (to - from))) : 0;
-  const margins = Array.from({length: end.to + 1}, () => even);
-  for (const [i, {from, to, room}] of pages.entries()) {
-    const excess = room - (to - from) * even - even - gap;
-    if (excess <= 0) continue;
-
-    // Part of the next item would show. Only gaps that no other page shows can grow to push it out.
-    const first = i && to === end.to ? Math.max(from, pages[i - 1].to) : from;
-    const until = to === end.to ? to : Math.min(to, end.from);
-    if (first < until) for (let j = first; j < until; j++) margins[j] += excess / (until - first);
-    else {
-      const beside = to === end.to ? from - 1 : to;
-      margins[beside] = Math.max(margins[beside], even + excess);
-    }
-  }
-  return {pages, margins, uneven: Math.max(...margins) - even};
-}
-
-/*
- * Lays out a row that does not fit with the same gap between all its items.
- *
- * Every stop shows whole items only.
- */
-export function evenPages(keys: string[], widths: Record<string, number>, viewport: number, gap: number) {
-  if (!viewport || !keys.length || !keys.every(key => widths[key] > 0 && widths[key] <= viewport)) return;
-  const sizes = keys.map(key => widths[key]);
-  let best = evenGaps(wholePages(sizes, viewport, gap, sizes.length), gap);
-
-  // Fewer items on a page can make the gaps equal, but wide gaps cost more than a small difference.
-  const cost = ({margins, uneven}: typeof best) => uneven + Math.max(...margins) / 4;
-  for (let most = Math.max(...best.pages.map(({from, to}) => to - from)); best.uneven > gap && most > 1; most--) {
-    const next = evenGaps(wholePages(sizes, viewport, gap, most), gap);
-    if (cost(next) < cost(best)) best = next;
-  }
-  const {pages, margins} = best;
-  margins[margins.length - 1] = 0;
-  let x = 0;
-  const starts = sizes.map((width, i) => {
-    const start = x;
-    x += width + margins[i] + gap;
-    return start;
-  });
-  const stops = pages.map(({from}, i) => i === pages.length - 1 ? x - gap - viewport : starts[from]);
-  return {
-    stops, widths,
-    styles: Object.fromEntries(keys.map((key, i) => [key, {marginLeft: 0, marginRight: margins[i]}])) as Record<string, ViewStyle>,
-    targets: Object.fromEntries(keys.map((key, i) => [key, stops[pages.findIndex(({from, to}) => i >= from && i <= to)]])),
-  };
-}
-
-export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages> | null, content?: number) {
+export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>, content?: number) {
   const {row, reveal} = useRowFocus(viewport);
   const offset = React.useRef(0);
   const focused = React.useRef<{key: string; node?: React.ComponentRef<typeof View> | null} | undefined>(undefined);
@@ -470,8 +397,6 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
   const coastingFrom = React.useRef<typeof pages>(undefined);
   const target = focused.current && pages?.targets[focused.current.key];
   React.useLayoutEffect(() => {
-    // A new item is still being measured. Keep the old offset until the stops settle.
-    if (pages === null) return;
     if (focused.current) focus(focused.current.key, focused.current.node);
     else if (stops && end && offset.current) {
       const x = offset.current;
@@ -496,7 +421,7 @@ export function useRowStops(viewport: number, pages: ReturnType<typeof rowPages>
     coastingFrom.current = undefined;
     offset.current = 0;
   };
-  return {focus, blur, reset, move, scroll: {
+  return {focus, blur, reset, scroll: {
     ref: row, snapToOffsets: stops?.length ? stops : undefined,
     onScroll: Platform.OS === 'web' ? remember : undefined,
 

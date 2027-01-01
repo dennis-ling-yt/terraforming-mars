@@ -53,6 +53,35 @@ export function pendingPlayers(game: Table, name: string) {
     ? game.names.filter(n => !n.joined).map(n => '@' + n.name) : [];
 }
 
+function together(names: ReadonlyArray<string>) {
+  return [names.slice(0, -1).join(', '), ...names.slice(-1)].filter(Boolean).join(' and ');
+}
+
+// Who a game in progress waits for, or nothing when the service does not say.
+export function gameStatus(game: Table) {
+  if (game.offline || !game.joined || game.phase === 'end' || !game.waits) return '';
+  if (game.turn) return 'Your turn';
+
+  // Someone has to start a computer again, whoever else still has to move.
+  if (game.computerStatus === 'paused') return 'Computer turn paused';
+  if (game.waits.length) return 'Waiting for ' + together(game.waits.map(player => player.label));
+  return game.computerStatus === 'playing' ? 'Computers are playing…' : '';
+}
+
+// How a finished game went for the player, by the same ranking as its review.
+export function gameResult(game: Table, self: string) {
+  const own = game.offline || game.phase !== 'end' ? undefined : game.result?.find(row => row.name === self);
+  if (!game.result || !own) return;
+  const winners = game.result.filter(row => row.rank === 1);
+  const others = together(winners.filter(row => row !== own).map(row => row.label));
+  const points = ' · ' + own.points + ' VP';
+  if (own.rank === 1) return {won: true, text: (others ? 'Tied for first with ' + others : 'Won') + points};
+  const shared = game.result.some(row => row !== own && row.rank === own.rank);
+  const place = own.rank + (['', '', 'nd', 'rd'][own.rank] ?? 'th');
+  return {won: false, text: (shared ? 'Tied ' : '') + place + points + ', ' + others +
+    (winners.length > 1 ? ' tied for first' : ' won') + ' with ' + winners[0].points};
+}
+
 export function canOfferAlerts(home: Home) {
   return home.beta && home.pushAvailable && !home.enabled &&
     home.games.some(g => g.joined && !g.solo && !g.offline && g.phase !== 'end');

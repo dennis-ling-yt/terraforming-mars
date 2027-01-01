@@ -6,7 +6,7 @@ import * as RN from 'react-native';
 import {GameSwipes, Swipes} from './gameSwipes';
 import Play, {type Browsing} from './Play';
 import {StockState, UnderStock} from './StockTable';
-import {TabViewport} from './TabViewport.tsx';
+import {TabLists, TabViewport} from './TabViewport.tsx';
 import {Covered, useLatest} from './cover';
 import {preference, SheetVisibility} from './navigation';
 import {decisionKey, PressGuard, pressGuard, tableKey} from './turnDraft';
@@ -25,32 +25,38 @@ function useRecap(view: PlayerView, decision: string, locate: (target: Placement
   const valid = Number.isSafeInteger(current) && current > 0;
   const key = turnWindow?.boundary ?? turnWindow?.scope;
   const rows = React.useMemo(() => opponents(view), [view]);
-  const last = rows.at(-1);
 
-  // A pending play can gain public effects without adding another opponent row.
-  const completed = rows.filter(e => e.history?.effects).length;
-  const marker = JSON.stringify([key, last?.generation, last?.ordinal, last?.timestamp, completed]);
+  // Each Recap has its own boundary, except before the player has ended a turn. There the first line,
+  // which stays while others are added, tells one Recap from the next. Without a line nothing does.
+  const [first] = rows;
+  const marker = turnWindow?.boundary ?? (first ? JSON.stringify([key, first.generation, first.ordinal, first.timestamp]) : undefined);
   const waiting = !view.waitingFor;
   const [prior, remember] = useState({generation: valid ? current : 0, key, waiting, reset: 0});
-  const [hidden, hide] = useState(() => key && preference?.(identity) === marker ? marker : undefined);
+
+  // What the player changed about this Recap: opened in full on a turn, or hidden while waiting. Neither affects the other.
+  const [choice, choose] = useState(() => key ? preference?.(identity) : undefined);
+  const chosen = (value: string) => choice === value + (marker ?? '');
   const generation = valid ? current : prior.generation;
   const reset = key !== prior.key || generation < prior.generation;
   if (reset || generation !== prior.generation || waiting !== prior.waiting) {
     remember({generation, key, waiting, reset: prior.reset + Number(reset)});
-    if (reset || (!waiting && marker !== hidden)) hide(undefined);
+    if (reset || marker === undefined) choose(undefined);
   }
 
+  // Recap starts short above the turn buttons, and in full while waiting, where nothing else has to stay in view.
   // A choice that opens by itself, such as research, comes first. Its Recap starts folded.
   const asked = !waiting && !turnOptions(view)?.length;
   const [unfolded, unfold] = useState<string>();
-  const closed = asked ? unfolded !== decision : !!hidden;
+  const full = asked ? unfolded === decision : waiting ? !chosen('hidden:') : chosen('full:');
   const toggle = useLatest(() => {
-    if (asked) return unfold(closed ? decision : undefined);
-    hide(hidden ? undefined : marker);
-    if (key) preference?.(identity, hidden ? '' : marker);
+    if (asked) return unfold(full ? undefined : decision);
+    const next = full !== waiting ? '' : (waiting ? 'hidden:' : 'full:') + (marker ?? '');
+    choose(next);
+    if (key) preference?.(identity, marker === undefined ? '' : next);
   });
   const {reset: count} = prior;
-  return React.useMemo(() => ({reset: count, closed, locate, toggle}), [count, closed, locate, toggle]);
+  const empty = !rows.length && !turnWindow?.incomplete;
+  return React.useMemo(() => ({reset: count, full, empty, locate, toggle}), [count, full, empty, locate, toggle]);
 }
 
 export type RecapState = ReturnType<typeof useRecap>;
@@ -106,6 +112,7 @@ function Session(props: Props & {identity: string}) {
   const [clearance, setClearance] = useState(0);
   const [sheet, setSheet] = useState(false);
   const [table] = useState(() => new StockState());
+  const [lists] = useState(() => new Set<() => void>());
   const [direct, setDirect] = useState(false);
   const [placement, setPlacement] = useState<PlacementLink>();
   const recap = useRecap(props.view, request, setPlacement, props.identity, props.recapPreference);
@@ -181,7 +188,7 @@ function Session(props: Props & {identity: string}) {
     setHistory(visible);
   });
   const historyInset = clearance + (props.notice ? noticeHeight : 0);
-  return <PhoneScale value={phoneScale(width)}><SheetVisibility value={setSheet}><GameSwipes value={swipes}><View style={{flex: 1}} {...responders}>
+  return <PhoneScale value={phoneScale(width)}><SheetVisibility value={setSheet}><GameSwipes value={swipes}><TabLists value={lists}><View style={{flex: 1}} {...responders}>
     {/* Safari can read a title and the next line as a street name, for example Greenery Place. */}
     {Platform.OS === 'web' && <style href="game-text" precedence="default">{`
       a[x-apple-data-detectors], a[href^="x-apple-data-detectors:"] {
@@ -209,5 +216,5 @@ function Session(props: Props & {identity: string}) {
       feedback={props.feedback && props.feedback.expiresAt > Date.now() ? props.feedback : undefined}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}
       placement={placement ?? props.placement} clearPlacement={clearPlacement} onActivity={onActivity} />
-  </View></GameSwipes></SheetVisibility></PhoneScale>;
+  </View></TabLists></GameSwipes></SheetVisibility></PhoneScale>;
 }
