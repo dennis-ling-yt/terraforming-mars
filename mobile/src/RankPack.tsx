@@ -11,6 +11,7 @@ import {c, faceLayout, layout, phoneScale, plate, size, type} from './design';
 import type {Card, InputResponse, Prompt} from './game';
 import {keepTouch, usePressVisit, useTurnPress} from './gameSwipes';
 import {useCovered} from './cover';
+import {TabScroll} from './TabViewport.tsx';
 import {preference} from './navigation';
 import {cardGrid} from './presentation';
 import {guardNextPress, pressGuard, pressTime, validRanking} from './turnDraft';
@@ -56,7 +57,7 @@ function RankCard({card, rank, swap, grid, busy, pick, visit}: {
 export function RankPack({prompt, order: saved, change, submit, busy, sending, clearance, refresh, active, notice, resultLine, recap}: {
   prompt: Prompt; order: string[]; change: (cards: string[]) => void;
   submit: (input: InputResponse, title: string) => void; busy: Off; sending?: boolean; clearance: number;
-  refresh?: Partial<React.ComponentProps<typeof ScrollView>>;
+  refresh?: React.ComponentProps<typeof TabScroll>;
   active: boolean; notice?: React.ReactNode; resultLine?: React.ReactNode; recap?: React.ReactNode;
 }) {
   const window = useWindowDimensions();
@@ -112,7 +113,7 @@ export function RankPack({prompt, order: saved, change, submit, busy, sending, c
   const badge = 30 * scale;
   return (
     <View style={{flex: 1, paddingBottom: clearance}}>
-      <ScrollView key={index} testID="ranking.scroll" style={{flex: 1}} {...refresh} contentContainerStyle={s.scroll}>
+      <TabScroll key={index} testID="ranking.scroll" style={{flex: 1}} {...refresh} contentContainerStyle={s.scroll}>
         {resultLine}
         {recap}
         <Text ref={heading} style={type.heading} accessibilityRole="header">{swap ? 'Swap ' + swap : full ? 'Check your order'
@@ -123,7 +124,7 @@ export function RankPack({prompt, order: saved, change, submit, busy, sending, c
           {sorted.map(card => <RankCard key={card.name} card={card} grid={grid} rank={order.indexOf(card.name) + 1}
             visit={visit} swap={card.name === swap} busy={inactive} pick={() => pick(card.name)} />)}
         </View>
-      </ScrollView>
+      </TabScroll>
       <ScrollView testID="ranking.controls" onTouchStart={keepTouch} scrollsToTop={false} keyboardShouldPersistTaps="handled" style={s.dock} contentContainerStyle={s.controls}>
         {notice}
         <View style={s.row}>

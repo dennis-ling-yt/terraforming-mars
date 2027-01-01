@@ -6,7 +6,7 @@ import * as RN from 'react-native';
 import {GameSwipes, Swipes} from './gameSwipes';
 import Play, {type Browsing} from './Play';
 import {StockState, UnderStock} from './StockTable';
-import {TabViewport} from './TabViewport.tsx';
+import {TabLists, TabViewport} from './TabViewport.tsx';
 import {Covered, useLatest} from './cover';
 import {preference, SheetVisibility} from './navigation';
 import {decisionKey, PressGuard, pressGuard, tableKey} from './turnDraft';
@@ -106,6 +106,7 @@ function Session(props: Props & {identity: string}) {
   const [clearance, setClearance] = useState(0);
   const [sheet, setSheet] = useState(false);
   const [table] = useState(() => new StockState());
+  const [lists] = useState(() => new Set<() => void>());
   const [direct, setDirect] = useState(false);
   const [placement, setPlacement] = useState<PlacementLink>();
   const recap = useRecap(props.view, request, setPlacement, props.identity, props.recapPreference);
@@ -181,7 +182,7 @@ function Session(props: Props & {identity: string}) {
     setHistory(visible);
   });
   const historyInset = clearance + (props.notice ? noticeHeight : 0);
-  return <PhoneScale value={phoneScale(width)}><SheetVisibility value={setSheet}><GameSwipes value={swipes}><View style={{flex: 1}} {...responders}>
+  return <PhoneScale value={phoneScale(width)}><SheetVisibility value={setSheet}><GameSwipes value={swipes}><TabLists value={lists}><View style={{flex: 1}} {...responders}>
     {/* Safari can read a title and the next line as a street name, for example Greenery Place. */}
     {Platform.OS === 'web' && <style href="game-text" precedence="default">{`
       a[x-apple-data-detectors], a[href^="x-apple-data-detectors:"] {
@@ -209,5 +210,5 @@ function Session(props: Props & {identity: string}) {
       feedback={props.feedback && props.feedback.expiresAt > Date.now() ? props.feedback : undefined}
       onBodyLayout={setTop} onClearance={setClearance} covered={props.covered || !!history}
       placement={placement ?? props.placement} clearPlacement={clearPlacement} onActivity={onActivity} />
-  </View></GameSwipes></SheetVisibility></PhoneScale>;
+  </View></TabLists></GameSwipes></SheetVisibility></PhoneScale>;
 }

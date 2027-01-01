@@ -13,6 +13,7 @@ import type {ListHeight} from './Mosaic';
 import {needsPreview, queueStep, previousStep, projectedView, revisePlan, type Plan, type Preview, type PreviewRecovery} from './moveFlow';
 import PlayForm, {activeChoice, amountOnly, questionTitle, paymentRows, MoveActions, offerDetails, Payment, usePaymentOverflow, usePlacement} from './PlayForm';
 import {Covered, useCovered} from './cover';
+import {TabScroll} from './TabViewport.tsx';
 import {Check, type StepBack, useStepBack} from './navigation';
 import {usePressVisit, useTurnPress} from './gameSwipes';
 import {describe, noIncome, place, PlacementResult} from './PlayMap';
@@ -284,7 +285,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
   const changed = !!last?.player && (Object.keys(production) as (keyof Units)[]).some(key =>
     [key, production[key]].some(field => projected.thisPlayer[field] !== view.thisPlayer[field]));
   return <View style={s.full} testID="stage.screen">
-    <ScrollView key={plan.actions.length} testID="stage.scroll" scrollsToTop={false} style={{flex: 1}} ref={scroller}
+    <TabScroll key={plan.actions.length} testID="stage.scroll" scrollsToTop={false} style={{flex: 1}} ref={scroller}
       onLayout={e => {
         const {height} = e.nativeEvent.layout;
         if (overflow.layout(height)) setViewport(height);
@@ -366,7 +367,7 @@ export function StagedMove({plan, draft, view, busy, paused, sheet, clearance, n
         <Text style={type.strong}>Your changes</Text>
         <Changes before={view} after={projected} />
       </View>}
-    </ScrollView>
+    </TabScroll>
     {(paying || choice?.prompt.type === 'projectCard' || choice?.prompt.type === 'payment') && overflow.cue('stage.more')}
     <MoveActions payments={payments} staged action={plan} sheet={sheet} busy={busy} paused={paused} clearance={clearance} decision={decision}
       label={pending ? undefined : complete ? confirm :

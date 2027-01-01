@@ -228,12 +228,13 @@ test('Back to Players restores the comparison after a stock visit and a new deci
   assert.ok(Reflect.get(native(id('comparison.resources')), 'accessibilityState').selected);
   assert.ok(Reflect.get(native(id('comparison.sort.steel')), 'accessibilityState').selected);
   assert.equal(order(main)[0], 'yellow');
+  await tap('tab.2');
   await tap('tab.4');
   assert.ok(Reflect.get(native(id('comparison.overview')), 'accessibilityState').selected);
   assert.deepEqual(order(main), view.players.map(player => player.color));
 });
 
-test('Players tab always opens All on Overview, including a second tap and after a board visit', async t => {
+test('Players always opens from another tab with All on Overview, also after a board visit', async t => {
   const {tap, id, main} = await draw(t, session(table()));
   for (const leave of ['comparison.tags', 'comparison.row.blue', 'tab.2']) {
     await tap('tab.4');
@@ -241,6 +242,7 @@ test('Players tab always opens All on Overview, including a second tap and after
     assert.ok(Reflect.get(native(id('comparison.overview')), 'accessibilityState').selected);
     assert.equal(main.querySelectorAll('[data-id="comparison"]').length, 1);
     await tap(leave);
+    await tap('tab.2');
   }
 });
 
