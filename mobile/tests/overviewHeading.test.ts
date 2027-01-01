@@ -20,8 +20,6 @@ for (const width of [375, 440]) {
     const heading = id('comparison.green.name');
     assert.match(id('comparison.row.green').getAttribute('aria-label')!, /^alexandramontgomery, Position 2 of 3/);
     assert.match(text(heading), /^alex.*…$/);
-    assert.equal(text(id('comparison.green.vp')), 'Hidden');
-    assert.equal(text(id('comparison.black.vp')), '26');
     assert.equal(native(heading.parentElement!).style.minWidth, 0);
     assert.equal(Reflect.get(native(heading), 'numberOfLines'), 1);
   });

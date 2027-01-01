@@ -178,7 +178,7 @@ for (const [width, height, fontScale] of [[375, 667, 1], [440, 956, 1], [375, 66
     const {id, label, button, tap, get} = await app(t, home);
     controls(id('lobby.open'), id('lobby.create'), id('lobby.finished'), button('Join with a link'));
     flat(id('lobby.join'));
-    assert.equal(native(id('lobby.open')).style.borderColor, c.hot);
+    assert.equal(native(id('lobby.open').parentElement!).style.borderColor, c.hot);
     await tap('lobby.finished');
     assert.ok(state(id('lobby.finished')).expanded);
     await tap(label('Manage open seats'));
@@ -585,7 +585,7 @@ test('the empty lobby card and New game both open setup after reconnect', async 
   assert.ok(card.querySelector('[data-icon="chevron-forward"]'));
   assert.ok(main.querySelector('[aria-hidden="true"] [data-icon="planet-outline"]'));
   assert.equal(main.querySelectorAll('[data-id="lobby.create"]').length, 1);
-  flat(id('lobby.create'));
+  assert.equal(native(id('lobby.create')).style.backgroundColor, c.panel);
   await tap(card);
   assert.ok(id('table.invite'));
   await tap(get('[aria-label="Back to games"]'));

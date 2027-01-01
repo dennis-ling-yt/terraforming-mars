@@ -155,7 +155,7 @@ function GameLength({startedAt, endedAt}: {startedAt: number; endedAt?: number})
 
 const tagOrder = ['science', 'plant', 'space', 'jovian', 'building', 'earth',
   'animal', 'microbe', 'power', 'city', 'wild', 'event'];
-type Column = {key: string; label: string; text?: string; icon?: string; resource?: keyof Units; locked?: boolean};
+type Column = {key: string; label: string; text?: string; icon?: string; resource?: keyof Units};
 
 function columns(mode: Mode, production: boolean, publicScores: boolean, timed: boolean): Column[] {
   if (mode === 'overview') {
@@ -164,7 +164,8 @@ function columns(mode: Mode, production: boolean, publicScores: boolean, timed: 
       {key: 'hand', text: 'Hand', label: 'Cards in hand'},
       {key: 'played', text: 'Played', label: 'Projects played'},
       {key: 'megacredits', text: 'M€', label: 'Megacredits'},
-      {key: 'vp', text: 'VP', label: 'Victory points', locked: !publicScores},
+      // Your own private score already stands in the top bar.
+      ...publicScores ? [{key: 'vp', text: 'VP', label: 'Victory points'}] : [],
       ...timed ? [{key: 'time', text: 'Time', label: 'Time taken'}] : [],
     ];
   }
@@ -177,17 +178,16 @@ function columns(mode: Mode, production: boolean, publicScores: boolean, timed: 
   }));
 }
 
-function values(view: PlayerView, player: PublicPlayer, mode: Mode, publicScores: boolean): Record<string, number | 'Hidden' | undefined> {
+function values(view: PlayerView, player: PublicPlayer, mode: Mode): Record<string, number | undefined> {
   if (mode === 'overview') {
     const played = (player.tableau ?? []).filter(card => {
       const kind = cardInfo(card.name).type;
       return kind !== 'corporation' && kind !== 'prelude';
     }).length;
-    const hidden = !publicScores && !(view.game.gameOptions.showVP === 'yours' && viewerSeat(view, player));
     const total = rosterPoints(view, player)?.total;
     const number = (n: number) => Number.isFinite(n) ? n : undefined;
     return {tr: number(player.terraformRating), hand: number(player.cardsInHandNbr), played, megacredits: number(player.megacredits),
-      vp: hidden ? 'Hidden' : Number.isSafeInteger(total) ? total : undefined};
+      vp: Number.isSafeInteger(total) ? total : undefined};
   }
   if (mode === 'tags') return Object.fromEntries(tagOrder.map(key => [key, player.tags?.[key] ?? 0]));
   return {};
@@ -219,7 +219,7 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
   const {startedAt, endedAt} = view.game;
   const timed = startedAt !== undefined && view.players.some(player => timeTaken(player, 0) !== undefined);
   const fields = columns(mode, production, publicScores, timed);
-  const active = fields.find(field => field.key === sort?.key && !field.locked);
+  const active = fields.find(field => field.key === sort?.key);
 
   // Sorted by time, a player who takes their turn can pass one who does not.
   const now = useClock(time => {
@@ -229,7 +229,7 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
       times.filter(other => !other.runs && other.value >= t.value).map(other => other.value - t.value + 1)));
   });
   const rows = view.players.map(player => {
-    const cells = values(view, player, mode, publicScores);
+    const cells = values(view, player, mode);
     if (timed && mode === 'overview') cells.time = timeTaken(player, now);
     const stock = mode === 'resources' ? balances(player) : [];
     const item = stock.find(item => item.key === sort?.key);
@@ -260,16 +260,19 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
     field.key === 'vp' || field.key === 'played' ? Math.ceil((timed ? 50 : 54) * textScale) : Math.ceil(36 * textScale);
   const nameSpace = Math.max(72, 66 * textScale);
 
+  // A private score gives its width to the names, so one table must leave them more of it.
+  const roomy = overview && !publicScores;
+
   // A discount in one section must reserve the same column width in every section.
   const tagWidths = mode === 'tags' ? fields.map(minimum) : undefined;
   function columnWidth(field: Column, index: number, across: number) {
     if (!tagWidths) return Math.max(layout.tap, minimum(field));
     return Math.max(layout.tap, ...tagWidths.filter((_, i) => i % across === index));
   }
-  const across = [6, 3, 2, 1].find(n => {
-    if (n > 3 && room < 280 || n > 2 && room < 210) return false;
+  const across = (fields.length === 4 ? [6, 2, 1] : [6, 3, 2, 1]).find(n => {
+    if (n > 3 && !roomy && room < 280 || n === 3 && room < 210) return false;
     for (let i = 0; i < fields.length; i += n) {
-      const needed = fields.slice(i, i + n).reduce((sum, field, j) => sum + columnWidth(field, j, n), nameSpace);
+      const needed = fields.slice(i, i + n).reduce((sum, field, j) => sum + columnWidth(field, j, n), n > 3 && roomy ? 110 * textScale : nameSpace);
       if (needed > usableWidth) return false;
     }
     return true;
@@ -325,11 +328,11 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
               style={[all.header, all.playerColumn, {alignItems: 'flex-start'}]}>
               <Text style={[type.small, heading]}>{active ? 'Reset' : 'Player'}</Text>
             </Control>
-            {group.map(({key, label, icon, text, locked}, j) => (
-              <Control key={key} disabled={locked} testID={'comparison.sort.' + key} accessibilityRole="button"
-                accessibilityLabel={locked ? label : active?.key === key ? label + ', descending. Restore turn order' : 'Sort by ' + label}
+            {group.map(({key, label, icon, text}, j) => (
+              <Control key={key} testID={'comparison.sort.' + key} accessibilityRole="button"
+                accessibilityLabel={active?.key === key ? label + ', descending. Restore turn order' : 'Sort by ' + label}
                 accessibilityState={{selected: active?.key === key}} onPress={() => {
-                  if (visit.live && !locked) setSort(active?.key === key ? undefined : {key, production});
+                  if (visit.live) setSort(active?.key === key ? undefined : {key, production});
                 }}
                 style={[all.header, all.sortable, sizes[j], active?.key === key && all.sorted]}>
                 {icon ? <BoardIcon name={icon} size={20 * scale} /> : <Text style={[type.small, heading]}>{text}</Text>}
@@ -373,7 +376,7 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
                         <Text style={[all.grow, all.discount]}>−{off[key]}</Text>
                       </View> : resource ? <ResourceCell testID={id} player={player} players={view.players} resource={resource} /> :
                         key === 'time' ? <Text numberOfLines={1} adjustsFontSizeToFit style={[all.name, all.value, {fontSize: size.small}]}>{time?.value ?? '?'}</Text> :
-                        <Text style={cells[key] === 'Hidden' ? type.small : [all.name, all.value, {fontSize: size.body}]}>{cells[key] ?? '?'}</Text>}
+                        <Text style={[all.name, all.value, {fontSize: size.body}]}>{cells[key] ?? '?'}</Text>}
                     </View>;
                   })}
                 </Control>;

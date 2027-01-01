@@ -100,6 +100,7 @@ for (const width of [375, 440]) {
       assert.doesNotMatch(text(), /47\.5|915/);
       await render(h(AllPlayers, {view: source, select() {}}));
       const cell = id('comparison.blue.vp');
+      if (total === 'Hidden') return assert.ok(!cell);
       assert.ok(id('comparison.row.blue').getAttribute('aria-label')!.includes('Victory points ' + total));
       assert.equal(text(cell), total === 'unavailable' ? '?' : total);
     }
