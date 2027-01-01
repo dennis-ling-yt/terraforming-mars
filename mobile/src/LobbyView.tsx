@@ -6,7 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {Control, styles as s, c, Button} from './UI';
 import {layout} from './design';
 import {gameSections} from './friends';
-import {invitation, pendingPlayers} from './lobby';
+import {gameResult, gameStatus, invitation, pendingPlayers} from './lobby';
 import {guardNextPress} from './turnDraft';
 import type {Home, PendingGame, Table} from './client';
 
@@ -44,13 +44,16 @@ export function CopyButton({label, value, context}: {label: string; value: strin
   );
 }
 
+// The fill of a panel, for what stands on the background picture without the room of one.
+const solid = {backgroundColor: c.panel, borderColor: c.line, borderWidth: 1, borderRadius: layout.radius};
+
 function LobbyAction({id, label, icon, busy, press}: {
   id: string; label: string; icon: React.ComponentProps<typeof Ionicons>['name']; busy: boolean; press: () => void;
 }) {
   const color = busy ? c.muted : c.mint;
   return (
     <Control accessibilityRole="button" accessibilityLabel={label} testID={id} disabled={busy} onPress={guardNextPress(press)}
-      style={[s.row, {gap: 6, flexShrink: 1}]}>
+      style={[s.row, solid, {gap: 6, paddingHorizontal: 14, flexShrink: 1}]}>
       <Ionicons name={icon} size={21} color={color} />
       <Text style={[s.head, {color, flexShrink: 1}]}>{label}</Text>
     </Control>
@@ -79,7 +82,7 @@ export function Lobby({
     <>
       <View>
         <Text style={s.title}>My games</Text>
-        <View style={[s.row, {flexWrap: 'wrap', columnGap: layout.gutter, rowGap: 0}]}>
+        <View style={[s.row, {flexWrap: 'wrap', marginTop: 10}]}>
           <LobbyAction id="lobby.create" label="New game" icon="add-circle-outline" busy={busy} press={create} />
           {join && !joining && <LobbyAction id="lobby.link" label="Join with a link" icon="link-outline" busy={busy} press={join} />}
         </View>
@@ -106,7 +109,7 @@ export function Lobby({
             {collapsible ? (
               <Control
                 testID="lobby.finished" accessibilityLabel={heading} accessibilityRole="button" accessibilityState={{expanded: finished}}
-                style={[s.controlRow, {paddingHorizontal: 0}]} onPress={() => setFinished(!finished)}
+                style={[s.controlRow, solid, {paddingHorizontal: 17}]} onPress={() => setFinished(!finished)}
               >
                 <Text style={[s.label, {flex: 1}]}>{heading}</Text>
                 <Ionicons name={finished ? 'chevron-up' : 'chevron-down'} size={18} color={c.mint} />
@@ -120,7 +123,13 @@ export function Lobby({
               const openGame = guardNextPress(() => open(g));
               const pending = pendingPlayers(g, home.name).map(n => n.slice(1));
               const phase = g.phase === 'end' ? undefined : g.phase?.replaceAll('_', ' ');
-              const info = [g.waiting && !skipped && !g.turn && 'Waiting for ' + playerName(g.waiting), g.generation && 'Generation ' + g.generation, phase, g.fastMode && 'Fast mode'].filter(Boolean).join(' · ');
+              const result = gameResult(g, home.name);
+
+              // The host already reads below who has not accepted yet.
+              const repeated = !g.turn && !!g.waits?.length && g.waits.every(n => pending.includes(n));
+              const status = result?.text ?? (repeated ? '' : gameStatus(g));
+              const info = [!g.waits && g.waiting && !skipped && !g.turn && 'Waiting for ' + playerName(g.waiting), g.generation && 'Generation ' + g.generation,
+                !gameStatus(g) && phase, g.fastMode && 'Fast mode'].filter(Boolean).join(' · ');
               const roster = g.names.filter(n => !generated || !n.joined || n.name === home.name)
                 .map(n => (n.computer ? playerName(n.name) : n.name) + (n.joined ? '' : ' (invited)')).join(', ');
               const details = (
@@ -128,6 +137,7 @@ export function Lobby({
                   <Text style={s.head}>{name}</Text>
                   {generated && (date || position) ? <Text style={s.muted}>{[date, position].filter(Boolean).join(' · ')}</Text> : null}
                   {!!invite && <Text style={s.muted}>{invite}</Text>}
+                  {!!status && <Text style={[s.muted, {color: ready ? c.hot : result?.won ? c.mint : c.white}]}>{status}</Text>}
                   {!!info && <Text style={s.muted}>{info}</Text>}
                   {!!roster && !generated && <Text style={s.muted}>{roster}</Text>}
                 </View>
@@ -148,18 +158,18 @@ export function Lobby({
                 );
               }
               return (
-                <View key={g.id}>
+                <View key={g.id} style={[solid, ready && {borderColor: c.hot}]}>
                   <Control
                     testID="lobby.open" accessibilityRole="button"
-                    accessibilityLabel={['Open ' + title, invite, label, info, roster].filter(Boolean).join(', ')}
+                    accessibilityLabel={['Open ' + title, invite, result && label, status || label, info, roster].filter(Boolean).join(', ')}
                     disabled={busy} onPress={openGame}
-                    style={[s.controlRow, {padding: 16}, ready && {borderColor: c.hot, borderWidth: 1, borderRadius: layout.radius}]}
+                    style={[s.row, {padding: 17}]}
                   >
                     {details}
                     <Ionicons name="chevron-forward" color={ready ? c.hot : c.muted} size={20} />
                   </Control>
                   {pending.length > 0 && (
-                    <View style={{gap: 10, padding: 16}}>
+                    <View style={{gap: 10, padding: 17, paddingTop: 0}}>
                       <Text style={[s.muted, {color: c.mint}]}>
                         Waiting for {pending.join(', ')} to accept.
                       </Text>

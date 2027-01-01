@@ -413,7 +413,7 @@ export function viewerSeat(view: PlayerView, player: PublicPlayer = view.thisPla
 }
 
 // Unlike turn order, the seat assigned at creation never rotates. Players only see turn order, so never show this number.
-const colors = ['red', 'green', 'yellow', 'blue', 'black'];
+export const colors = ['red', 'green', 'yellow', 'blue', 'black'];
 export const seatNumber = (color?: string) => colors.indexOf(color ?? '') + 1;
 
 // Mirror NewGameConfig. The server reads players[].first to set the first seat.

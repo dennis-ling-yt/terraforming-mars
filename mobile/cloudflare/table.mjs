@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {DurableObject} from 'cloudflare:workers';
 import {historyEntry, recapPreview} from '../server/log.mjs';
 import {seatOrder} from '../server/turns.mjs';
+import {colors, fullName} from '../src/game.ts';
 import {check, requireRanking, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
 import {alarmFailure, checkProgress, computerPaused, prepareFailed} from './monitor.mjs';
@@ -130,7 +131,7 @@ function solo(table) {
   return table.players.filter(p => !p.computer).length === 1;
 }
 
-function summary(table, seat) {
+function summary(table, seat, result) {
   const {id, title, players, phase, generation} = table;
   // The directory checks this exact order when retrying an interrupted create.
   // Existing saves already have the original order and no inviteIndex.
@@ -144,7 +145,18 @@ function summary(table, seat) {
   if (table.fastMode) game.fastMode = true;
   if (seat.joined) Object.assign(game, {phase, generation, turn: !!seat.pending});
   if (seat.joined && !seat.pending && table.waiting && players.every(p => p.joined)) game.waiting = table.waiting;
-  return {game, alerts: seat.alerts.map(alert => ({...alert, table: id, title}))};
+  if (seat.joined && phase === 'end') {
+    if (result?.rows) game.result = result.rows;
+  } else if (seat.joined) {
+    const named = player => ({name: player.name, color: colors[players.indexOf(player)]});
+    const roster = {color: named(seat).color, players: invites.map(named)};
+    game.waits = roster.players.filter((_, i) => invites[i].pending && invites[i] !== seat).map(p => fullName(roster, p));
+    game.computerStatus = table.computerStatus;
+  }
+
+  // A game that ended before the list showed results has no ranking yet, and one that this build cannot read stays without.
+  const unranked = seat.joined && phase === 'end' && !result?.rows && result?.build !== build;
+  return {game, unranked, alerts: seat.alerts.map(alert => ({...alert, table: id, title}))};
 }
 
 export class Table extends DurableObject {
@@ -155,6 +167,7 @@ export class Table extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS game (id INTEGER PRIMARY KEY, state TEXT, meta TEXT)');
 
     // Finished views for the first request after a quiet period. A game opens without them.
+    // The second row holds the final ranking for the list of games.
     try {
       this.sql.exec('CREATE TABLE IF NOT EXISTS views (id INTEGER PRIMARY KEY, row TEXT)');
     } catch { /* Every use of the table expects this. */ }
@@ -265,6 +278,37 @@ export class Table extends DurableObject {
     }
   }
 
+  ranking() {
+    try {
+      return JSON.parse(this.sql.exec('SELECT row FROM views WHERE id=2').one().row);
+    } catch { /* The game goes on, or it ended before rankings were kept. */ }
+  }
+
+  // Keeps the final ranking, or that this build cannot tell it. Never writes the game row.
+  keepRanking(view) {
+    const rows = view && rules().finalRanking(view).map(({player, name, rank}) =>
+      ({name: player.name, label: name, rank, points: player.victoryPointsBreakdown?.total}));
+    const known = !!rows?.length && rows.every(row => row.rank !== undefined);
+    this.sql.exec('INSERT OR REPLACE INTO views VALUES (2,?)', JSON.stringify(known ? {rows} : {build}));
+    return known;
+  }
+
+  // Ranks a game that ended before rankings were kept. Returns whether the list has something new.
+  rank() {
+    const {kept} = this;
+    let view;
+    try {
+      const table = this.current();
+      if (table.phase !== 'end') return false;
+      const seat = table.players.findIndex(p => !p.computer);
+      view = rules().inspect(this.state(table), true, [seat]).views[seat];
+    } catch { /* This build cannot read the game. */ }
+
+    // Other finished games of the same list are read next, so do not hold on to this one.
+    if (!kept) this.kept = undefined;
+    return this.keepRanking(view);
+  }
+
   plan(table, actor) {
     // Reconcile against no recipients to discard any existing jobs, including
     // reminders. Keep computer continuation alarms independent of alerts.
@@ -321,6 +365,11 @@ export class Table extends DurableObject {
     const {views, log, summary} = rules().inspect(next.state, true, people);
     boardSummary(table, summary, prior, move?.seat, required);
     if (table.responseRevision !== undefined) table.responseRevision = next.state.revision;
+    if (summary.phase === 'end') {
+      try {
+        this.keepRanking(views[people[0]]);
+      } catch { /* The list asks for it again. */ }
+    }
     await this.persist(table, next.state, actor, {views, log});
     return {views, log, state: next.state};
   }
@@ -423,7 +472,7 @@ export class Table extends DurableObject {
         }
         if (updated || resume) await this.persist(table);
         else if (this.live) checkProgress(table);
-        return summary(table, seat);
+        return summary(table, seat, table.phase === 'end' ? this.ranking() : undefined);
       }
       if (table.stackRanking && (path === '/join' || path === '/view')) requireRanking(body.supportsStackRanking);
       if (path === '/join') {

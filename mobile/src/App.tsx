@@ -1626,7 +1626,7 @@ function AppContent({ready}: {ready: boolean}) {
                 create={() => startSetup()}
                 open={g => openListed(g, home.name)}
               >
-                {delayed && <View style={s.row}>
+                {delayed && <View style={[s.panel, s.row, {paddingVertical: 4}]}>
                   <Text accessibilityRole="alert" style={[s.text,{color:c.warning,flex:1}]}>Updates delayed</Text>
                   <Tool label="Retry" icon="refresh" onPress={refresh} disabled={busy}/>
                 </View>}
