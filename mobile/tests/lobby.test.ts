@@ -61,7 +61,7 @@ test('a game in progress says whose move it is or who it waits for, and nothing 
     [{turn: true, waits: [{name: 'nova', label: 'nova'}]}, 'Your turn'],
     [{waits: [{name: 'nova', label: 'nova'}]}, 'Waiting for nova'],
     [{waits: [{name: 'nova', label: 'nova'}, {name: 'vega', label: 'vega'}]}, 'Waiting for nova and vega'],
-    [{waits: [{name: 'nova', label: 'nova'}, {name: 'vega', label: 'vega'}, {name: 'atlas', label: 'atlas'}]}, 'Waiting for 3 players'],
+    [{waits: [{name: 'nova', label: 'nova'}, {name: 'vega', label: 'vega'}, {name: 'atlas', label: 'atlas'}]}, 'Waiting for nova, vega and atlas'],
     [{waits: [], computerStatus: 'playing'}, 'Computers are playing…'],
     [{waits: [], computerStatus: 'paused'}, 'Computer turn paused'],
     [{waits: [{name: 'nova', label: 'nova'}], computerStatus: 'paused'}, 'Computer turn paused'],
