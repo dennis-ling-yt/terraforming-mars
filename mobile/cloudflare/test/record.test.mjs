@@ -422,6 +422,8 @@ test('recording, no recorder and a throwing hook all leave exactly the same game
   }
 });
 
+const failHead = "CREATE TRIGGER fail BEFORE INSERT ON record WHEN NEW.id=-1 BEGIN SELECT RAISE(ABORT,'lost'); END";
+
 test('a failed transaction leaves earlier rows, a skipped save leaves a gap, and a correction takes no decision', t => {
   fixWorld(t);
   const storage = store(t);
@@ -432,7 +434,7 @@ test('a failed transaction leaves earlier rows, a skipped save leaves a gap, and
   const rows = () => storage.query('SELECT * FROM record ORDER BY id');
   save(batches[0]);
   const first = rows();
-  storage.query("CREATE TRIGGER fail BEFORE INSERT ON record WHEN NEW.id=-1 BEGIN SELECT RAISE(ABORT,'lost'); END");
+  storage.query(failHead);
   assert.equal(engine.saveRecord(storage, batches[1]), false);
   assert.deepEqual(rows(), first);
   storage.query('DROP TRIGGER fail');
@@ -473,6 +475,36 @@ test('a missing, unreadable or later head starts again before the next accepted 
     assert.equal(data.decisions.length, state.revision - 1);
   }
 });
+
+for (const failure of ['batched note', 'single note', 'transaction']) {
+  test('a rollback drops the old choice even if the next ' + failure + ' fails', t => {
+    fixWorld(t);
+    const storage = store(t);
+    let state = engine.create(names, 'stack');
+    while (!state.ballot) {
+      const views = engine.inspect(state).views;
+      const seat = views.findIndex(v => v.waitingFor && !v.waitingFor.optional);
+      state = playOne(state, seat, views[seat]);
+    }
+    const {views} = engine.inspect(state);
+    const old = playOne(state, 0, views[0]);
+    assert.ok(engine.saveRecord(storage, old));
+    const discarded = JSON.parse(engine.copyGame(storage, old, true)).decisions.at(-1).did;
+    if (failure === 'transaction') storage.query(failHead);
+    else t.mock.method(engine.recorder, 'before', () => {throw Error('Lost note');}, {times: 1});
+    const failed = playOne(cold(state), 1, views[1]);
+    const separate = failure !== 'batched note';
+    if (separate) assert.equal(engine.saveRecord(storage, failed), false);
+    if (failure === 'transaction') storage.query('DROP TRIGGER fail');
+    const next = playOne(failed, 2, views[2]);
+    assert.equal(engine.saveRecord(storage, next), separate);
+    const text = engine.copyGame(storage, next, true);
+    const data = JSON.parse(text);
+    assert.ok(!text.includes(discarded));
+    assert.equal(data.complete, false);
+    assert.equal(data.start.after, failed.revision);
+  });
+}
 
 test('service saves only accepted moves, survives restart and copies only for joined players at the end', async t => {
   const people = ['west', 'east', 'south'];

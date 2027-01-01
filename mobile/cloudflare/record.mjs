@@ -176,7 +176,7 @@ function validHead(head) {
   return Number.isSafeInteger(head?.revision) && head.revision >= 0 && object(head.state) && object(head.state.players);
 }
 
-function write(sql, batch) {
+function prepareRecord(sql, baseRevision) {
   sql.exec('CREATE TABLE IF NOT EXISTS record (id INTEGER PRIMARY KEY, text TEXT)');
   const row = sql.exec('SELECT text FROM record WHERE id=-1').toArray()[0];
   let head;
@@ -185,9 +185,15 @@ function write(sql, batch) {
       head = JSON.parse(row.text);
     } catch { /* A damaged head cannot tell us which game these rows belong to. */ }
   }
-  const first = batch[0];
-  if (!validHead(head) || head.revision >= first.n) {
-    sql.exec('DELETE FROM record');
+  if (validHead(head) && head.revision <= baseRevision) return head;
+
+  // A failed insert must not bring back a discarded branch.
+  sql.exec('DELETE FROM record');
+}
+
+function write(sql, batch, head) {
+  if (!head) {
+    const first = batch[0];
     const start = {after: first.n - 1, log: first.log, state: first.before};
     sql.exec('INSERT INTO record VALUES (0,?)', JSON.stringify(start));
     head = {revision: start.after, state: first.before};
@@ -208,8 +214,9 @@ export function saveRecord(storage, state) {
     const batch = notes.get(state);
     if (!batch) return true;
     notes.delete(state);
+    const head = prepareRecord(storage.sql, state.revision - batch.length);
     const recorded = batch.filter(Boolean);
-    if (recorded.length) storage.transactionSync(() => write(storage.sql, recorded));
+    if (recorded.length) storage.transactionSync(() => write(storage.sql, recorded, head));
     return recorded.length === batch.length;
   } catch {
     return false;
@@ -266,13 +273,14 @@ const about = [
   'Merge objects by key, remove a key for null and replace other values, including whole lists.',
   'Apply changes even when missing gives a count of unrecorded decisions, or zero when the state changed without one.',
   'Each decision gives seconds since the start (at), generation (gen), who answered (player) and the choice (did).',
-  'The from list shows offered cards absent from the position, such as the opening deal, a pack in the draft or cards just drawn.',
+  'The from list shows every card offered when at least one is missing from the position, as in the opening deal, a pack in the draft or cards just drawn.',
   'Card sets are objects keyed by name, and the number beside a played card counts resources on it.',
   'Look in drafted for picks or a research offer and in preludes for unplayed preludes.',
   'In tags, each count is for a tag in play, with played events under event.',
   'Spaces lists every map space with its kind and bonus. Tiles holds what lies on a space, followed by its owner, if any.',
   'The letter of a space is its row, A in the north to J in the south without an I, and the number its place in the row from the west.',
-  'Rows have 5, 6, 7, 8, 9, 8, 7, 6 and 5 spaces, each centered, so a space touches the two beside it and two in each row next to it.',
+  'The rows are centered and have 5, 6, 7, 8, 9, 8, 7, 6 and 5 spaces.',
+  'Away from the edge, a space touches the two beside it and two in each row next to it, and Ganymede and Phobos touch none.',
   'Use order for turn order, passed for players who passed and turn for the current player.',
   'Ignore turn in research and drafting, when everyone chooses at once. Computer names include their level.',
   'In result, place ranks the players and every other number is victory points. History, if present, is the public log before start.',
