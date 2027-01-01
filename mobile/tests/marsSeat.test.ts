@@ -49,7 +49,7 @@ for (const width of [375, 440]) {
       await tap('select.Mine');
       const count = save.mock.callCount();
       const dots = () => id('tab.0').querySelectorAll('div').length;
-      const resting = dots();
+      const resting = dots() - 1;
       await tap('tab.1');
       await tap('mars.projects');
       await tap('details.Power Plant:SP');
@@ -75,7 +75,7 @@ for (const width of [375, 440]) {
       assert.doesNotMatch(text(get('aside')), /Play price|Standard Technology|ThorGate/);
       assert.ok(!get('aside [aria-label*="ThorGate"],aside [aria-label*="Standard Technology"],aside [aria-label*="Play price 8"]'));
       if (change !== 'same color') assert.equal(id('tab.0').getAttribute('aria-label'), 'Turn');
-      assert.equal(dots(), resting);
+      assert.equal(dots(), resting + Number(change === 'same color'));
       assert.ok(!messages.includes('Your turn'));
       await render(show(turn()));
       if (change !== 'same color') {

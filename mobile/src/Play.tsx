@@ -1138,11 +1138,12 @@ export default function Play(props: Props) {
     };
   }, []);
   const searching = (bodyTab === 2 || tab === 0) && typing;
-  const [unseen, setUnseen] = useState(tab !== 0);
-  const newTurn = unseen && seated && !!view.waitingFor && hasRequest(view);
+  // An answer that is on its way or unconfirmed may already have ended the turn. An optional prompt holds nobody up.
+  const awaited = seated && view.game.phase !== 'end' && !!view.waitingFor && !view.waitingFor.optional && hasRequest(view) &&
+    !props.confirmMove && (!props.busy || !!props.refreshing);
   React.useEffect(() => {
-    if (newTurn) AccessibilityInfo.announceForAccessibility?.('Your turn');
-  }, [newTurn]);
+    if (awaited && tab !== 0) AccessibilityInfo.announceForAccessibility?.('Your turn');
+  }, [awaited]);
   const [turn, setTurn] = useState<TurnDraft>(() => seated && props.initial || {step: 0, draft: {}});
   const [side, setSide] = useState(browsing?.side ?? (turn.from === 'played' ? 'board' : 'hand'));
 
@@ -1312,7 +1313,6 @@ export default function Play(props: Props) {
     setReplace(undefined);
     if (i !== 1 && props.placement) props.clearPlacement();
     if (tab === 1 && i !== 1 && Platform.OS === 'ios') setMapEntry(Math.max(0, offset.current));
-    if (i === 0) setUnseen(false);
     setActive(i);
     return true;
   });
@@ -1406,7 +1406,6 @@ export default function Play(props: Props) {
     if (stockReturn?.replacement) setStockReturn({...stockReturn, replacement: undefined});
     setTurn(seated && props.initial || {step: 0, draft: {}});
     setReplace(undefined);
-    setUnseen(tab !== 0);
   } else if (turn.plan && view.waitingFor && !decide(view, view.waitingFor, turn.draft).response) {
 
     // A refresh can mark an action spent while its preview is open.
@@ -1588,7 +1587,7 @@ export default function Play(props: Props) {
       {disclosure && <StockTable table={table} view={view} clearance={clearance} close={toggleStock} closed={stockClosed}
         select={player => showBoard(player, true)} />}
     </TabViewport>
-    <TabBar table={table} tab={tab} bottom={bottom} searching={searching} busy={busy} pending={newTurn} visit={tabVisit}
+    <TabBar table={table} tab={tab} bottom={bottom} searching={searching} busy={busy} pending={awaited} visit={tabVisit}
       select={pressTab} onHeight={setBarHeight} />
 
     {/* The Web backdrop is clipped above the tabs, which cannot receive taps while inert. */}
