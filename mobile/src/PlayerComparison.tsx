@@ -305,7 +305,7 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
               setSort(undefined);
             }}
             style={[all.segment, {paddingVertical}]}>
-            <Text style={[all.label, heading, key === mode && all.current]}>{modes[key]}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[all.label, heading, key === mode && all.current]}>{modes[key]}</Text>
           </Control>
         ))}
       </View>

@@ -33,7 +33,7 @@ test('each row has a solid fill and one line about who the game waits for or how
   ));
   await tap('lobby.finished');
   const row = (title: string) => get('[aria-label^="Open ' + title + ',"]');
-  assert.equal(text(row('Mine')), 'MineYour turnGeneration 8sol, luna, nova');
+  assert.equal(text(row('Mine')), 'MineGeneration 8sol, luna, nova');
   assert.equal(text(row('Theirs')), 'TheirsWaiting for luna and novaGeneration 8sol, luna, nova');
   assert.equal(text(row('Old service')), 'Old serviceWaiting for luna · Generation 8 · actionsol, luna, nova');
   assert.equal(text(row('Hosted')), 'HostedGeneration 8sol, luna, nova (invited)');

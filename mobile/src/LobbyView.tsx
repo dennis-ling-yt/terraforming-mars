@@ -121,8 +121,8 @@ export function Lobby({
               const phase = g.phase === 'end' ? undefined : g.phase?.replaceAll('_', ' ');
               const result = gameResult(g, home.name);
 
-              // The host already reads below who has not accepted yet.
-              const repeated = !g.turn && g.computerStatus !== 'paused' && !!g.waits?.length && g.waits.every(({name}) => pending.includes(name));
+              // The heading already says whose move it is, and the host reads below who has not accepted yet.
+              const repeated = ready || g.computerStatus !== 'paused' && !!g.waits?.length && g.waits.every(({name}) => pending.includes(name));
               const progress = gameStatus(g);
               const status = result?.text ?? (repeated ? '' : progress);
               const info = [!g.waits && g.waiting && !skipped && !g.turn && 'Waiting for ' + playerName(g.waiting), g.generation && 'Generation ' + g.generation,
