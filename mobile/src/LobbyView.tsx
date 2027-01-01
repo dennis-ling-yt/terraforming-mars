@@ -3,8 +3,7 @@ import React, {useEffect, useState} from 'react';
 import {Text, View} from './Phone';
 import {Clipboard, Platform} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Control, styles as s, c, Button} from './UI';
-import {layout} from './design';
+import {Control, styles as s, solid, c, Button} from './UI';
 import {gameSections} from './friends';
 import {gameResult, gameStatus, invitation, pendingPlayers} from './lobby';
 import {guardNextPress} from './turnDraft';
@@ -43,9 +42,6 @@ export function CopyButton({label, value, context}: {label: string; value: strin
     </>
   );
 }
-
-// The fill of a panel, for what stands on the background picture without the room of one.
-const solid = {backgroundColor: c.panel, borderColor: c.line, borderWidth: 1, borderRadius: layout.radius};
 
 function LobbyAction({id, label, icon, busy, press}: {
   id: string; label: string; icon: React.ComponentProps<typeof Ionicons>['name']; busy: boolean; press: () => void;
@@ -127,9 +123,10 @@ export function Lobby({
 
               // The host already reads below who has not accepted yet.
               const repeated = !g.turn && !!g.waits?.length && g.waits.every(({name}) => pending.includes(name));
-              const status = result?.text ?? (repeated ? '' : gameStatus(g));
+              const progress = gameStatus(g);
+              const status = result?.text ?? (repeated ? '' : progress);
               const info = [!g.waits && g.waiting && !skipped && !g.turn && 'Waiting for ' + playerName(g.waiting), g.generation && 'Generation ' + g.generation,
-                !gameStatus(g) && phase, g.fastMode && 'Fast mode'].filter(Boolean).join(' · ');
+                !progress && phase, g.fastMode && 'Fast mode'].filter(Boolean).join(' · ');
               const roster = g.names.filter(n => !generated || !n.joined || n.name === home.name)
                 .map(n => (n.computer ? playerName(n.name) : n.name) + (n.joined ? '' : ' (invited)')).join(', ');
               const details = (

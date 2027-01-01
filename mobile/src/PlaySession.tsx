@@ -56,7 +56,7 @@ function useRecap(view: PlayerView, decision: string, locate: (target: Placement
     if (key) preference?.(identity, next);
   });
   const {reset: count} = prior;
-  const empty = !rows.length;
+  const empty = !rows.length && !turnWindow?.incomplete;
   return React.useMemo(() => ({reset: count, full, empty, locate, toggle}), [count, full, empty, locate, toggle]);
 }
 

@@ -26,7 +26,7 @@ import {opponents, presentRows} from './activitySummary';
 import ActivityLine from './ActivityLine';
 import {newestFirst} from './activityGroups';
 import {ProductionIcon} from './CardFace';
-import TurnRecap, {groupedLine, RecapHeading, type RecapRoom} from './TurnRecap';
+import TurnRecap, {groupedLine, heightOf, RecapHeading, type RecapRoom} from './TurnRecap';
 import {buttonTitle} from './buttonTitle';
 import {plainWords} from './promptWords';
 import type {RecapState} from './PlaySession';
@@ -96,8 +96,8 @@ type Props = {
   delayed?: boolean;
   refreshing?: boolean;
 
-  // True while the computers are asked to go on, which answers nothing for this player.
-  retrying?: boolean;
+  // True while this player's answer is on its way.
+  answering?: boolean;
   title: string;
   placement?: PlacementLink;
   clearPlacement: () => void;
@@ -510,7 +510,7 @@ function PreviewRecap({view, locate, hidden, onActivity, drafting, compact}: {
   const count = grouped ? new Set(entries.map(e => e.history?.actor + ':' + e.history?.action)).size : entries.length;
   return (
     <View collapsable={false} style={[{width: '100%'}, hidden && s.hidden]}>
-      <RecapHeading count={count} ungrouped={!grouped} expanded={expanded} toggle={() => setExpanded(!expanded)} />
+      <RecapHeading count={count} ungrouped={!grouped} mode={expanded ? 'full' : 'line'} toggle={() => setExpanded(!expanded)} />
       {expanded && (
         <>
           {!drafting && <Text style={type.small}>Recent activity</Text>}
@@ -740,7 +740,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const closeMenu = stackedMenu || shortMenu && !!recap && !recap.empty;
   const area = useRef<React.ComponentRef<typeof View>>(null);
   const recapRoom = React.useMemo<RecapRoom>(() => ({area, page: origin}), []);
-  const checkRoom = () => recapRoom.check?.();
+  const checkRoom = () => recapRoom.check?.(active);
 
   // The page is attached after Recap inside it has looked for it.
   React.useLayoutEffect(checkRoom);
@@ -750,8 +750,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const toTop = useRef(false);
   const onFold = useLatest((fromEnd: boolean) => {
     toTop.current = fromEnd;
-    const list = scroller.current as Partial<Element> | null;
-    hold(!fromEnd && anchor.offset > 0 ? anchor.offset + (list?.getBoundingClientRect?.().height ?? 0) : 0);
+    hold(!fromEnd && anchor.offset > 0 ? anchor.offset + heightOf(scroller.current) : 0);
   });
   React.useLayoutEffect(() => {
     if (!toTop.current) return;
@@ -1171,7 +1170,7 @@ export default function Play(props: Props) {
   const searching = (bodyTab === 2 || tab === 0) && typing;
   // An answer that is on its way or unconfirmed may already have ended the turn. An optional prompt holds nobody up.
   const awaited = seated && view.game.phase !== 'end' && !!view.waitingFor && !view.waitingFor.optional && hasRequest(view) &&
-    !props.confirmMove && (!props.busy || !!props.refreshing || !!props.retrying);
+    !props.confirmMove && !props.answering;
   React.useEffect(() => {
     if (awaited && tab !== 0) AccessibilityInfo.announceForAccessibility?.('Your turn');
   }, [awaited]);
@@ -1347,8 +1346,15 @@ export default function Play(props: Props) {
     setActive(i);
     return true;
   });
-  const showScales = useLatest(() => {
+  const resetMap = () => {
+    // The jump ends a fling without telling the map.
+    scrolling.current = undefined;
+    offset.current = 0;
+    setReading(false);
     setMapEntry(0);
+  };
+  const showScales = useLatest(() => {
+    resetMap();
     map.current?.scrollTo?.({y: 0, animated: false});
     setTab(1);
   });
@@ -1356,13 +1362,7 @@ export default function Play(props: Props) {
   const pressTab = useLatest((i: number) => {
     if (i === tab && !table.covered && !replace) {
       lists?.forEach(toTop => toTop());
-      if (i === 1) {
-        // The jump ends a fling without telling the map.
-        scrolling.current = undefined;
-        offset.current = 0;
-        setReading(false);
-        setMapEntry(0);
-      }
+      if (i === 1) resetMap();
       return;
     }
     if (i === 4 && !table.covered) {

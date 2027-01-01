@@ -43,12 +43,14 @@ function counted(count: number, ungrouped?: boolean) {
   return count === 1 ? '1 action' : count + ' actions';
 }
 
+const ofRecap = (verb: string) => verb + (verb.includes(' ') ? ' of Recap, ' : ' Recap, ');
+
 // `short` shows the newest actions, `line` only the heading. `all` fits without a button.
 type Mode = 'full' | 'short' | 'line' | 'all';
 
-export function RecapHeading({count, expanded, toggle, ungrouped, mode = expanded ? 'full' : 'line', foldsToLine = true, hiding = 0, ref}: {
-  count: number; expanded: boolean; toggle: () => void; ungrouped?: boolean;
-  mode?: Mode; foldsToLine?: boolean; hiding?: number; ref?: React.Ref<React.ComponentRef<typeof View>>;
+export function RecapHeading({count, toggle, ungrouped, mode, less = 'Hide', hiding = 0, ref}: {
+  count: number; toggle: () => void; ungrouped?: boolean;
+  mode: Mode; less?: 'Hide' | 'Show less'; hiding?: number; ref?: React.Ref<React.ComponentRef<typeof View>>;
 }) {
   const total = counted(count, ungrouped);
   const row = {minHeight: layout.tap, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: layout.gap} as const;
@@ -57,9 +59,9 @@ export function RecapHeading({count, expanded, toggle, ungrouped, mode = expande
       <Text accessibilityRole="header" accessibilityLabel={'Recap, ' + total} style={[type.head, {flexShrink: 1}]}>Recap</Text>
     </View>;
   }
-  const verb = mode === 'short' ? 'Show all' : mode === 'line' ? 'Show' : foldsToLine ? 'Hide' : 'Show less';
-  const spoken = verb + (verb.includes(' ') ? ' of Recap, ' : ' Recap, ') + (mode === 'short' && hiding < count ? count - hiding + ' of ' + total + ' shown' : total);
-  return <Control ref={ref} testID="recap.toggle" accessibilityRole="button" accessibilityState={{expanded}}
+  const verb = mode === 'short' ? 'Show all' : mode === 'line' ? 'Show' : less;
+  const spoken = ofRecap(verb) + (mode === 'short' && hiding < count ? count - hiding + ' of ' + total + ' shown' : total);
+  return <Control ref={ref} testID="recap.toggle" accessibilityRole="button" accessibilityState={{expanded: mode === 'full'}}
     accessibilityLabel={spoken} onPress={guardNextPress(toggle)} style={row}>
     <Text style={[type.head, {flexShrink: 1}]}>Recap{mode === 'line' && ' · ' + total}</Text>
     <Text style={[type.strong, {color: c.mint}]}>{verb}</Text>
@@ -69,9 +71,9 @@ export function RecapHeading({count, expanded, toggle, ungrouped, mode = expande
 type Box = React.RefObject<React.ComponentRef<typeof View> | null>;
 
 // `area` is the part of Turn above the tab bar. `page` holds Recap and everything that has to stay in that part with it.
-export type RecapRoom = {area: Box; page: Box; check?: () => void};
+export type RecapRoom = {area: Box; page: Box; check?: (active: boolean) => void};
 
-function heightOf(node: unknown) {
+export function heightOf(node: unknown) {
   return (node as Partial<Element> | null)?.getBoundingClientRect?.().height ?? 0;
 }
 
@@ -123,7 +125,9 @@ function useFit(room: RecapRoom | undefined, hidden: boolean | undefined, action
     if (!room || hidden) return;
 
     // A size that is only known after the first layout, such as that of the tab bar, can change the room.
-    room.check = () => {
+    room.check = active => {
+      // Behind another tab nobody sees the room change, and the return checks it.
+      if (!active && measured.current !== undefined) return;
       const left = space();
       if (left !== undefined && (measured.current === undefined || Math.abs(left - measured.current) > 0.5)) resize(n => n + 1);
     };
@@ -200,8 +204,7 @@ export default function TurnRecap({view, full, toggle, locate, hidden, room, tig
   const mode: Mode = fit?.all ? 'all' : full ? 'full' : !room || fit && !fit.shown.size ? 'line' : 'short';
   const shown = mode === 'short' ? fit?.shown : undefined;
   const hiding = shown ? actions.filter(action => action.counted && !shown.has(action)).length : 0;
-  const foldsToLine = !room || fit?.shown.size === 0;
-  const less = foldsToLine ? 'Hide' : 'Show less';
+  const less = !room || fit?.shown.size === 0 ? 'Hide' : 'Show less';
   const total = count || lines.length;
   const press = (atEnd: boolean) => () => {
     fromEnd.current = atEnd;
@@ -214,7 +217,7 @@ export default function TurnRecap({view, full, toggle, locate, hidden, room, tig
   </Control>;
   return <View testID="recap.panel" ref={panel} collapsable={false}
     style={{display: hidden ? 'none' : 'flex', width: '100%', paddingBottom: mode === 'all' && tight ? lastGap : 0}}>
-    <RecapHeading ref={heading} count={total} ungrouped={!count} expanded={full} mode={mode} foldsToLine={foldsToLine} hiding={hiding}
+    <RecapHeading ref={heading} count={total} ungrouped={!count} mode={mode} less={less} hiding={hiding}
       toggle={press(false)} />
     {mode !== 'line' && <View ref={list} collapsable={false} style={mode === 'short' && !fit && unmeasured}>
       {(!!generation || turnWindow.incomplete) && <View collapsable={false}>
@@ -236,7 +239,7 @@ export default function TurnRecap({view, full, toggle, locate, hidden, room, tig
     </View>}
     {mode === 'short' && line('recap.more', hiding ? 'Show ' + hiding + ' more' : 'Show more',
       hiding ? 'Show ' + counted(hiding, !count).replace(' ', ' more ') : 'Show more')}
-    {mode === 'full' && !!view.waitingFor && line('recap.fold', less, less + (foldsToLine ? ' Recap, ' : ' of Recap, ') + counted(total, !count))}
+    {mode === 'full' && !!view.waitingFor && line('recap.fold', less, ofRecap(less) + counted(total, !count))}
   </View>;
 }
 

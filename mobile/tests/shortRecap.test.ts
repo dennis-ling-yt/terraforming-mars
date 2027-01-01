@@ -302,3 +302,14 @@ for (const height of [667, 956]) {
     assert.deepEqual(named(shown()), newest(3));
   });
 }
+
+test('a changed room behind another tab is measured on the return', async t => {
+  const {id, tap, shown} = await show(t, page(view(19)));
+  await tap('tab.2');
+  recapLayout.room -= 100;
+  renders.length = 0;
+  await act(() => measure(id('recap.area'), 375, recapLayout.room));
+  assert.ok(!renders.some(({name}) => name === 'TurnRecap'));
+  await tap('tab.0');
+  assert.equal(shown().length, 1);
+});

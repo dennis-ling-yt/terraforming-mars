@@ -89,9 +89,10 @@ export function publicView(view, log, table, state) {
     return computer ? {...player, computer} : player;
   };
   // Match the lobby's invitation status. A turn owner can differ from the player answering a card.
-  // Say who is waited for and since when, and nothing about the decision.
   const invitedNames = seats.filter(seat => !seat.joined).map(seat => seat.name);
   const visible = players.map(strip);
+
+  // Say who is waited for and since when, and nothing about the decision.
   const ended = game.phase === 'end';
   if (ended === (table.phase === 'end') && table.responseRevision === revision) {
     const tracked = trackedSeats(table, (p, i) => p.joined && (p.pending === null || !ended && p.pending === state.requestIds[i]) &&

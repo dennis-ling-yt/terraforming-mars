@@ -56,7 +56,7 @@ for (const [name, prompt] of Object.entries({
 for (const [name, view, props] of [
   ['a finished game', {...before, game: {...before.game, phase: 'end'}}, {}],
   ['a pick that can still be changed', {...before, waitingFor: {...before.waitingFor, optional: true}}, {}],
-  ['a move that is on its way', before, {busy: true}],
+  ['a move that is on its way', before, {busy: true, answering: true}],
   ['a move that may have gone through', before, {confirmMove() {}}],
 ] as const) {
   test('no dot for ' + name, async t => {

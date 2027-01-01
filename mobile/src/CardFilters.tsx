@@ -317,7 +317,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
       (picker ? playableWord * type.strong.fontSize * text : 0)) : 0);
   const tagRow = (!!shown.length || boardTotals && Object.values(boardTotals).some(n => n > 0)) &&
     <TagRow key="tags" choices={shown} counts={Object.fromEntries(shown.map(tag => [tag, result.counts.get(tag)]))}
-      printed={Object.fromEntries(shown.map(tag => [tag, result.printed.get(tag)]))} {...{room, icons, boardTotals, filters, change}} />;
+      printed={Object.fromEntries(result.printed)} {...{room, icons, boardTotals, filters, change}} />;
   const tools = (
     <View key="tools" style={editing ? [s.search, !!tagRow && {marginBottom: layout.gap}, Platform.OS === 'web' && !focused && {borderColor: c.controlEdge}] : s.icons} onTouchStart={editing ? keepTouch : undefined}>
       {editing && <TextInput ref={field} onLayout={reveal} testID="filters.query"
@@ -338,7 +338,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
         accessibilityLabel={playable} disabled={unavailable} accessibilityState={{selected: readyOn, disabled: unavailable}}
         style={s.icon}
         onPress={() => change({...filters, group: readyOn ? 'all' : 'ready'})}>
-        <Ionicons name={readyOn ? 'checkmark-circle' : 'checkmark-circle-outline'} size={19}
+        <Ionicons name={readyOn ? 'checkmark-circle' : 'checkmark-circle-outline'} size={iconSize}
           color={unavailable ? c.muted : c.revision} />
         {picker && <Text style={type.strong}>Playable</Text>}
         {eligible && <Text style={[type.small, {fontVariant: ['tabular-nums']}]}>{digits}</Text>}

@@ -1502,7 +1502,7 @@ function AppContent({ready}: {ready: boolean}) {
             feedback={feedback}
             busy={busy}
             refreshing={reading}
-            retrying={operation === 'retry'}
+            answering={operation === 'action'}
             onSubmit={(action, title, accepted) => {
               if (!hasRequest(view) || !viewerSeat(view) || live.current !== source || delayed || failedRead.current || attempts.current.has(game.id)) return;
               return run(async signal => {
