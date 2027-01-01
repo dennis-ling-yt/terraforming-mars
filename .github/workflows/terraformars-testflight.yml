@@ -1,0 +1,148 @@
+name: Terraformars TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        description: Archive without credentials or distribute to the TestFlight Friends group
+        options: [rehearse, friends]
+        default: rehearse
+        required: true
+  schedule:
+    - cron: '37 1 * * *'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/terraformars-testflight.yml'
+      - '.github/terraformars/testflight/**'
+
+permissions:
+  contents: read
+  actions: read
+  deployments: read
+
+env:
+  CI: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+  EXPO_NO_DOTENV: '1'
+  EXPO_NO_TELEMETRY: '1'
+  EXPO_PUBLIC_TABLE_URL: https://mars-table-beta.dennislingyt.workers.dev
+  EXPO_PUBLIC_APNS_ENVIRONMENT: production
+  EXPO_PUBLIC_MARS_BETA: '1'
+  MARS_UNIVERSAL_LINKS: '1'
+  MARS_IOS_UPDATES: '0'
+  COCOAPODS_DISABLE_STATS: 'true'
+  FASTLANE_SKIP_UPDATE_CHECK: '1'
+  FASTLANE_OPT_OUT_USAGE: '1'
+  ENABLE: ${{ vars.TERRAFORMARS_TESTFLIGHT }}
+  REQUEST: ${{ inputs.operation }}
+  TF_DIR: .github/terraformars/testflight
+
+concurrency:
+  group: testflight-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: >-
+      github.repository == 'dennis-ling-yt/terraforming-mars' &&
+      (github.event_name != 'schedule' || vars.TERRAFORMARS_TESTFLIGHT == 'daily') &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      target: ${{ steps.plan.outputs.target }}
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Verify upload gates
+        run: |
+          node --test "$TF_DIR/plan.test.mjs"
+          python3 "$TF_DIR/checks.py"
+          ruby -c "$TF_DIR/Fastfile"
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node "$TF_DIR/plan.mjs"
+
+  rehearse:
+    needs: plan
+    if: needs.plan.outputs.target == 'rehearse'
+    runs-on: macos-26
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    env:
+      TF_BUILD: ${{ needs.plan.outputs.build }}
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Prepare and verify an unsigned device archive
+        run: |
+          bash "$TF_DIR/prepare.sh" unsigned
+          bash "$TF_DIR/archive.sh" unsigned
+          echo "Unsigned device archive verified. No upload." >> "$GITHUB_STEP_SUMMARY"
+
+  friends:
+    needs: plan
+    if: >-
+      needs.plan.outputs.target == 'friends' && github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      ((github.event_name == 'schedule' && vars.TERRAFORMARS_TESTFLIGHT == 'daily') ||
+       (github.event_name == 'workflow_dispatch' && inputs.operation == 'friends' &&
+       (vars.TERRAFORMARS_TESTFLIGHT == 'manual' || vars.TERRAFORMARS_TESTFLIGHT == 'daily')))
+    runs-on: macos-26
+    environment: terraformars-testflight
+    timeout-minutes: 110
+    env:
+      TF_BUILD: ${{ needs.plan.outputs.build }}
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Prepare native project before unlocking signing
+        run: bash "$TF_DIR/prepare.sh" signed
+      - name: Install signing identity and verify profile
+        env:
+          TF_RUNNER: ${{ runner.environment }}
+          TF_P12_BASE64: ${{ secrets.TF_P12_BASE64 }}
+          TF_P12_PASSWORD: ${{ secrets.TF_P12_PASSWORD }}
+          TF_PROFILE_BASE64: ${{ secrets.TF_PROFILE_BASE64 }}
+        run: python3 "$TF_DIR/credentials.py" install
+      - name: Archive and verify the distribution IPA
+        run: bash "$TF_DIR/archive.sh" signed
+      - name: Remove temporary signing material
+        if: always()
+        run: python3 "$TF_DIR/credentials.py" clean
+      - name: Verify main and the live Worker immediately before upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node "$TF_DIR/plan.mjs" recheck
+      - name: Upload the verified build and request beta review for Friends
+        env:
+          TF_KEY_ID: ${{ secrets.TF_KEY_ID }}
+          TF_KEY_BASE64: ${{ secrets.TF_KEY_BASE64 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/tf-pilot/fastlane"
+          cp "$TF_DIR/Fastfile" "$RUNNER_TEMP/tf-pilot/fastlane/"
+          cd "$RUNNER_TEMP/tf-pilot"
+          fastlane ios friends
+          echo "Submitted build $TF_BUILD for Friends. Check TestFlight for Apple review status." >> "$GITHUB_STEP_SUMMARY"
