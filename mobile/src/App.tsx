@@ -674,11 +674,11 @@ function AppContent({ready}: {ready: boolean}) {
     const key = account && tableKey(endpoint, account, id);
 
     // The list must not tell of a turn that has passed when the player goes back to it.
-    const moved = game?.id === id && shown.current && shown.current.marker !== next.marker;
+    const moved = game?.id === id && !!shown.current && shown.current.marker !== next.marker;
     setHome(prev => {
       const row = prev?.games.find(table => table.id === id && table.joined);
-      return prev && row && (moved || !listed(row, next)) ?
-        {...prev, games: prev.games.map(table => table === row ? relisted(row, next) : table)} : prev;
+      const now = row && relisted(row, next, moved);
+      return prev && now !== row ? {...prev, games: prev.games.map(table => table === row && now ? now : table)} : prev;
     });
     if (!setView(next, automatic)) setSavedTurn(key ? drafts.restore(key, next) : undefined);
     if (key && shown.current) kept.keep(key, shown.current);

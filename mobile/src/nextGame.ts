@@ -156,10 +156,11 @@ export function listed(table: Table, view: PlayerView) {
     (!table.waits || table.computerStatus === view.computerStatus);
 }
 
-// The row of a game after a newer view of it. Who the game waits for now is only in the next list.
-export function relisted(table: Table, {game, waitingFor}: PlayerView): Table {
-  return {...table, phase: game.phase, generation: game.generation, turn: !!waitingFor && !waitingFor.optional,
-    waiting: undefined, waits: undefined, computerStatus: undefined};
+// The row of a game beside a view of it, which is newer if the game has `moved`. Who the game waits for then is only in the next list.
+export function relisted(table: Table, {game: {phase, generation}, waitingFor}: PlayerView, moved: boolean): Table {
+  const turn = !!waitingFor && !waitingFor.optional;
+  return !moved && table.turn === turn && table.phase === phase && table.generation === generation ? table :
+    {...table, phase, generation, turn, waiting: undefined, waits: undefined, computerStatus: undefined};
 }
 
 export function readyDestination(table: Table, view: PlayerView, account: string) {
