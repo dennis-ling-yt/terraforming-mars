@@ -3,7 +3,7 @@ import {appendFileSync, readFileSync, writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {validatedMain} from './ota.mjs';
+import {maintainers,validatedMain} from './ota.mjs';
 import {route as workerRoute} from './release.mjs';
 import {github, origin, request, readExport, check, isCommit, route} from '../../mobile/scripts/ios-release.mjs';
 
@@ -81,10 +81,10 @@ export function pack(dir, info) {
 
 // Only a merged PR for this exact SHA can authorize an automatic release.
 // The PR list omits merged_by, so confirm the full PR separately.
+// A valid merge by anyone outside the environment's reviewers is not trusted.
 export async function trustedMerge(head, proof, trigger, read) {
   const run=trigger.workflow_run;
   const repo=1504671740;
-  const maintainers=new Map([[111656202,'dennis-ling-yt'],[4529199,'heyitaki']]);
   check(isCommit(head) && run?.workflow_id===464355607 && run.event==='push' &&
     run.head_branch==='main' && run.head_sha===head && run.conclusion==='success' &&
     run.repository?.id===repo && run.head_repository?.id===repo && run.run_attempt===1 &&
@@ -96,10 +96,10 @@ export async function trustedMerge(head, proof, trigger, read) {
   const pr=await read('/pulls/'+matches[0].number);
   const user=pr.merged_by;
   check(pr.number===matches[0].number && pr.merged===true && pr.merge_commit_sha===head &&
-    pr.base?.ref==='main' && pr.base.repo?.id===repo && user && maintainers.has(user.id) &&
-    maintainers.get(user.id)===user.login && run.actor?.id===user.id && run.actor.login===user.login,
-    'Automatic publishing requires a merge by Dennis or Aki');
-  return {number:pr.number,merger:user.login};
+    pr.base?.ref==='main' && pr.base.repo?.id===repo && user && Number.isSafeInteger(user.id) &&
+    run.actor?.id===user.id && run.actor.login===user.login, 'The merged PR does not match this push');
+  const people=maintainers(await read('/environments/terraformars-ota'));
+  return {number:pr.number,merger:user.login,trusted:people.has(user.id) && people.get(user.id)===user.login};
 }
 
 async function plan() {
@@ -114,6 +114,10 @@ async function plan() {
   if (step==='auto') {
     const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
     const pr=await trustedMerge(head,proof,event,get);
+    if (!pr.trusted) {
+      return summary('Not published. PR #'+pr.number+' was merged by '+pr.merger+', who is not a release maintainer. '+
+        'Its client changes wait for the next eligible maintainer merge or a manual publish.');
+    }
     summary('Verified PR #'+pr.number+' merged by '+pr.merger+' on protected main.');
   }
   const live=await (await request(origin+'/ios/releases', {

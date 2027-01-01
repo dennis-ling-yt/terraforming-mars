@@ -8,7 +8,6 @@ import {check, github, isCommit, readExport, request} from '../../mobile/scripts
 const repo = 'dennis-ling-yt/terraforming-mars';
 const group = 'terraformars-ota';
 const environmentId = 31805747626;
-const reviewers = new Map([[111656202, 'dennis-ling-yt'], [4529199, 'heyitaki']]);
 const workflow = '.github/workflows/terraformars-ota.yml';
 const digestPattern = /^[0-9a-f]{64}$/;
 
@@ -20,14 +19,22 @@ export function dispatch(env) {
   'Start a fresh rehearsal on the friend fork main');
 }
 
-export function policy(environment, branches) {
+// The owner manages release maintainers as this environment's required reviewers.
+// Return their account IDs and names only while its other protections are intact.
+export function maintainers(environment) {
   const rules = environment.protection_rules.filter(r => r.type === 'required_reviewers');
   const rule = rules[0];
   check(environment.id === environmentId && environment.name === group && environment.can_admins_bypass === false &&
-    rules.length === 1 && rule.prevent_self_review === false && rule.reviewers.length === reviewers.size &&
-    new Set(rule.reviewers.map(item => item.reviewer.id)).size === reviewers.size &&
-    rule.reviewers.every(({type, reviewer}) => type === 'User' && reviewers.has(reviewer.id) &&
-      reviewers.get(reviewer.id) === reviewer.login), 'Check OTA approval settings');
+    rules.length === 1 && rule.prevent_self_review === false && rule.reviewers.length > 0 &&
+    rule.reviewers.every(({type, reviewer}) => type === 'User' && Number.isSafeInteger(reviewer.id) &&
+      typeof reviewer.login === 'string' && reviewer.login), 'Check OTA approval settings');
+  const people = new Map(rule.reviewers.map(({reviewer}) => [reviewer.id, reviewer.login]));
+  check(people.size === rule.reviewers.length, 'Check OTA approval settings');
+  return people;
+}
+
+export function policy(environment, branches) {
+  maintainers(environment);
   const restriction = environment.deployment_branch_policy;
   check(restriction?.custom_branch_policies === true && restriction.protected_branches === false &&
     branches.total_count === 1 && branches.branch_policies.length === 1 &&
@@ -35,10 +42,10 @@ export function policy(environment, branches) {
   'Expected only the main branch');
 }
 
-export function approver(reviews) {
+export function approver(reviews, people) {
   check(reviews.length === 1, 'Expected a single fresh review');
   const [{state, user, environments}] = reviews;
-  check(state === 'approved' && reviewers.has(user.id) && reviewers.get(user.id) === user.login &&
+  check(state === 'approved' && people.has(user.id) && people.get(user.id) === user.login &&
     environments.length === 1 && environments[0].name === group && environments[0].id === environmentId,
   'Missing independent GitHub evidence of approval');
   return user.login;
@@ -77,7 +84,8 @@ export async function validatedMain(sha, get) {
 export async function confirm(env, get) {
   dispatch(env);
   check(digestPattern.test(env.PACKAGE_DIGEST), 'Missing rehearsal digest');
-  const reviewer = approver(await get('/actions/runs/' + env.GITHUB_RUN_ID + '/approvals'));
+  const reviewer = approver(await get('/actions/runs/' + env.GITHUB_RUN_ID + '/approvals'),
+    maintainers(await get('/environments/' + group)));
   const expected = 'Review unsigned iOS package ' + env.PACKAGE_DIGEST;
   const {jobs, total_count: count} = await get('/actions/runs/' + env.GITHUB_RUN_ID + '/attempts/1/jobs');
   check(jobs.length === count && jobs.filter(job => job.name === expected && job.head_sha === env.GITHUB_SHA &&
@@ -104,7 +112,7 @@ async function main(env) {
     summary('* Target runtime ' + candidate.runtimeVersion + ' (source configuration only)');
     summary('* ' + candidate.files + ' files, ' + candidate.bytes + ' bytes including metadata');
     summary('* Package SHA-256 ' + candidate.digest);
-    summary('\nEither reviewer can approve this rehearsal. A different commit or rerun needs a fresh dispatch.');
+    summary('\nAny reviewer can approve this rehearsal. A different commit or rerun needs a fresh dispatch.');
   } else if (process.argv[2] === 'confirm') {
     const reviewer = await confirm(env, get);
     summary('## Approval verified for ' + reviewer + '\n\nUnsigned package ' + env.PACKAGE_DIGEST +
