@@ -134,7 +134,7 @@ export function Lobby({
                   <Text style={s.head}>{name}</Text>
                   {generated && (date || position) ? <Text style={s.muted}>{[date, position].filter(Boolean).join(' · ')}</Text> : null}
                   {!!invite && <Text style={s.muted}>{invite}</Text>}
-                  {!!status && <Text style={[s.muted, {color: ready ? c.hot : result?.won ? c.mint : c.white}]}>{status}</Text>}
+                  {!!status && <Text style={[s.muted, {color: result?.won ? c.mint : c.white}]}>{status}</Text>}
                   {!!info && <Text style={s.muted}>{info}</Text>}
                   {!!roster && !generated && <Text style={s.muted}>{roster}</Text>}
                 </View>
