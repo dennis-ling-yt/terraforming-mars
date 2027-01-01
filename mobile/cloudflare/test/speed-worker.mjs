@@ -126,6 +126,7 @@ export class Table extends Game {
   }
 
   async persist(...args) {
+    if (this.take('older')) args[1] = structuredClone(args[1]);
     await super.persist(...args);
     if (!this.take('hold')) return;
     const {promise, resolve} = Promise.withResolvers();

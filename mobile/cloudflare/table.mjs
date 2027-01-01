@@ -4,7 +4,7 @@ import {historyEntry, recapPreview} from '../server/log.mjs';
 import {seatOrder} from '../server/turns.mjs';
 import {check, requireRanking, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
-import {alarmFailure, checkProgress, computerPaused, prepareFailed} from './monitor.mjs';
+import {alarmFailure, checkProgress, computerPaused, prepareFailed, recordFailed} from './monitor.mjs';
 
 const rules = () => require('./rules.mjs');
 
@@ -91,6 +91,7 @@ export function publicView(view, log, table, state) {
   // player answering a card, so keep the pending decision metadata private.
   const invitedNames = seats.filter(seat => !seat.joined).map(seat => seat.name);
   const visible = players.map(strip);
+  if (game.phase === 'end' && table.phase === 'end') rest.copy = true;
   if (game.phase === 'end' && table.phase === 'end' && table.responseRevision === revision) {
     const tracked = trackedSeats(table, p => p.joined && p.pending === null &&
       seats.filter(s => s.name === p.name).length === 1 && visible.filter(v => v.name === p.name).length === 1);
@@ -292,6 +293,7 @@ export class Table extends DurableObject {
     if (state) {
       const text = JSON.stringify(state);
       this.sql.exec('INSERT OR REPLACE INTO game VALUES (1,?,?)', text, meta);
+      if (!rules().saveRecord(this.ctx.storage, state)) recordFailed(table.id);
 
       // The phones that this move wakes can use what proved it. As ever, current() decides.
       this.kept = {text, proof};
@@ -440,6 +442,10 @@ export class Table extends DurableObject {
         return status === 200 ? {view: data} : {};
       }
       check(seat.joined, 'Accept the invitation first.', 403);
+      if (path === '/record') {
+        check(table.phase === 'end' && this.parsed().saved.phase === 'end', 'Finish the game before copying it.', 409);
+        return {text: rules().copyGame(this.ctx.storage, this.state(table), table.stackRanking)};
+      }
       if (path === '/changes') {
         if (body.view === true && (!table.stackRanking || body.supportsStackRanking === true)) {
           try {

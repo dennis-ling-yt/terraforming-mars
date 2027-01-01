@@ -4,6 +4,7 @@ import {checkSteps, describeSteps, preludeChoice, previewSteps} from './stage.mj
 import {beginRanking, nextPack, rankPack, resolveRanking} from './stack-ranking.mjs';
 import {projectPlacements} from './placements.mjs';
 import {phoneLog, recordHistory} from './history.mjs';
+import {recorder, recordText} from './record.mjs';
 import {explainCards, recordPlay} from './card-values.mjs';
 import {explainHand} from './explain-hand.mjs';
 import {AwardScorer} from '../../src/server/awards/AwardScorer.ts';
@@ -223,6 +224,10 @@ function pendingRequests(state, prompts) {
   return prompts.map((prompt, i) => prompt && !prompt.optional ? state.requestIds[i] : null);
 }
 
+export function copyGame(storage, state, stackRanking) {
+  return recordText(storage, restore(state), state.revision, stackRanking);
+}
+
 // A careful play restores the game from its envelope before every command, whatever is in memory.
 export function play(state, seatIndex, action, onRequests, careful) {
   if (action?.type === 'staged') {
@@ -238,12 +243,23 @@ export function play(state, seatIndex, action, onRequests, careful) {
   }
   if (!state.requestIds[seatIndex]) throw new GameError(409, 'There is no pending choice for this player.');
   if (!isCommand(action)) throw new GameError(400, 'Choose an action.');
+  let note;
+  try {
+    note = recorder.before(game, state, seatIndex, action);
+  } catch { /* Only an accepted command can leave a gap. */ }
+  const accepted = result => {
+    games.set(result, game);
+    try {
+      recorder.after(game, state, result, note);
+    } catch {
+      recorder.failed(state, result);
+    }
+    return result;
+  };
   const previous = game.players.map((p) => p.getWaitingFor());
   onRequests?.(pendingRequests(state, previous));
   if (state.ballot) {
-    const next = lockPack(game, state, seatIndex, action);
-    games.set(next, game);
-    return next;
+    return accepted(lockPack(game, state, seatIndex, action));
   }
   const before = {
     phase: game.phase, generation: game.generation, active: game.activePlayer, count: game.activePlayer.actionsTakenThisGame,
@@ -288,8 +304,7 @@ export function play(state, seatIndex, action, onRequests, careful) {
         result.ballot = beginRanking(game.generation, game.players.map(p => p.draftHand.map(c => c.name)));
       }
     }
-    games.set(result, game);
-    return result;
+    return accepted(result);
   };
   try {
     game.players[seatIndex].process(copy(cmd));

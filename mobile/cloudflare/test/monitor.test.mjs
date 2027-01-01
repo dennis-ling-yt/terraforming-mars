@@ -50,3 +50,10 @@ test('a broken diagnostic sink cannot change the delivery workflow', t => {
   t.mock.method(console, 'warn', () => { throw Error('unavailable'); });
   assert.doesNotThrow(() => deliveryFailure(id, 'turn', 'retry', 1, 8));
 });
+
+test('a failed game record reports only the table ID', async t => {
+  const {recordFailed} = await import('../monitor.mjs');
+  const log = capture(t);
+  recordFailed(id);
+  assert.deepEqual(log, [{service: 'mars-table', event: 'record_failed', game: id}]);
+});
