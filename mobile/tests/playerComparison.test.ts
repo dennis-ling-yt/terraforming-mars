@@ -4,6 +4,7 @@ import {act, createElement as h} from 'react';
 import type {PlayerView, PublicPlayer} from '../src/game.ts';
 import {c, playerColors} from '../src/design.ts';
 import {review} from '../src/gameReview.ts';
+import {serviceClock} from '../src/serviceClock.ts';
 import {draw, native, renders, screen} from './draw.ts';
 
 const {AllPlayers} = await import('../src/PlayerComparison.tsx');
@@ -254,6 +255,39 @@ test('a first minute shows seconds, and a phone whose clock is behind never show
   assert.equal(text(id('comparison.red.time')), '3s');
 });
 
+test('a phone whose clock is behind waits for it, also when one player is about to pass another', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now});
+  const view = timed();
+  view.players[0].timeTaken = {total: 2 * minute - 1, since: now + 5000};
+  const {id, text, tap} = await draw(t, comparison(view));
+  await tap('comparison.sort.time');
+  renders.length = 0;
+  for (let i = 0; i < 4999; i += 100) await act(async () => t.mock.timers.tick(100));
+  assert.ok(!renders.some(({name, within}) => name === 'AllPlayers' || name === 'Text' && within?.dataset.id === 'comparison.red.time'));
+  assert.equal(text(id('comparison.red.time')), '1m');
+  await act(async () => t.mock.timers.tick(200));
+  assert.equal(text(id('comparison.red.time')), '2m');
+});
+
+test('times follow the clock of the service when this phone is minutes off', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now});
+  const answer = (ahead: number) => serviceClock.read(new Date(Date.now() + ahead).toUTCString());
+  t.after(() => answer(0));
+  const view = timed();
+  view.players[2].timeTaken = {total: 0, since: now - 30000};
+  answer(-3 * minute);
+  const behind = await draw(t, comparison(view));
+  assert.equal(behind.text(behind.id('comparison.yellow.time')), '0s');
+  await behind.close();
+  answer(3 * minute);
+  const ahead = await draw(t, comparison(view));
+  assert.equal(ahead.text(ahead.id('comparison.yellow.time')), '3m');
+  await ahead.close();
+  answer(2000);
+  const close = await draw(t, comparison(view));
+  assert.equal(close.text(close.id('comparison.yellow.time')), '30s');
+});
+
 test('a finished game tells the times of its review', async t => {
   const view = timed();
   view.game.phase = 'end';
@@ -270,13 +304,19 @@ test('a finished game tells the times of its review', async t => {
 
 test('without times from the service Overview stays as it was', async t => {
   const view = timed();
-  for (const player of view.players) delete player.timeTaken;
-  const {id, main, text, render} = await draw(t, comparison(view));
+  const order = () => [...id('comparison').querySelectorAll('[data-id^="comparison.row."]')].map(row => row.getAttribute('data-id'));
+  const {id, main, render, tap} = await draw(t, comparison(view));
+  const seats = order();
+  await tap('comparison.sort.time');
+  assert.notDeepEqual(order(), seats);
+  const {startedAt, ...untimed} = view.game;
+  await render(comparison({...view, game: untimed} as typeof view));
+  assert.equal(main.querySelector('[data-id="comparison.sort.time"]'), null);
+  assert.equal(main.querySelector('[data-id="comparison.length"]'), null);
+  assert.deepEqual(order(), seats);
+  await render(comparison({...view, players: view.players.map(({timeTaken, ...player}) => player)} as typeof view));
   assert.equal(main.querySelector('[data-id="comparison.sort.time"]'), null);
   assert.ok(id('comparison.length'));
-  delete view.game.startedAt;
-  await render(comparison({...view}));
-  assert.equal(main.querySelector('[data-id="comparison.length"]'), null);
 });
 
 // The last number is how many columns the first part has.
@@ -298,6 +338,14 @@ for (const [width, fontScale, times, letters, columns] of [
     assert.equal(id('comparison.reset').parentElement!.children.length - 1, columns);
   });
 }
+
+test('a time of 100 days or more tells only the days', async t => {
+  const view = timed();
+  view.players[0].timeTaken = {total: 124 * 1440 * minute + 23 * 60 * minute};
+  const {id, text} = await draw(t, comparison(view));
+  assert.equal(text(id('comparison.red.time')), '124d');
+  assert.match(label(id('comparison.red.time')), /124 days 23 hours/);
+});
 
 test('five players keep their time in one table on a small phone', async t => {
   t.mock.timers.enable({apis: ['Date'], now});

@@ -13,6 +13,7 @@ import {useDetailFocus, useSheet} from './CardRow';
 import {cardInfo} from './cards';
 import {playerState} from './standings';
 import {duration} from './gameReview';
+import {serviceClock} from './serviceClock.ts';
 import {keepTouch, usePressVisit} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
 import {ResourceCell, resourceCellWidth} from './ResourceCell';
@@ -119,7 +120,7 @@ export type ComparisonState = {mode: Mode; sort?: {key: string; production: bool
 // Renders again after `wait` milliseconds, while that is known. Long waits are split, as a timer cannot hold them.
 function useClock(wait: (now: number) => number) {
   const [, tick] = React.useReducer((n: number) => n + 1, 0);
-  const now = Date.now();
+  const now = serviceClock.now();
   const ms = wait(now);
   React.useEffect(() => {
     if (ms === Infinity) return;
@@ -134,13 +135,20 @@ const shownTime = (ms: number, running: boolean) => duration(running && ms >= 60
 const untilNext = (ms: number) => ms < 60000 ? 1000 - ms % 1000 : 60000 - ms % 60000;
 const elapsed = (since: number, now: number) => Math.max(0, now - since);
 
+// A clock that is behind shows no change until it reaches the start.
+const untilStart = (since: number, now: number) => Math.max(0, since - now);
+
+// From 100 days on, the hours have no room beside the days.
+const cellTime = (value = '?') => value.length > 7 ? value.split(' ')[0] : value;
+
 function timeTaken({responseSummary, timeTaken: taken}: PlayerView['players'][number], now: number) {
   return responseSummary ? responseSummary.elapsedMs : taken && taken.total + (taken.since === undefined ? 0 : elapsed(taken.since, now));
 }
 
 // Only what shows a running time renders with the clock, never the whole table.
 function Clock({since, total = 0, children}: {since?: number; total?: number; children: (now: number) => React.ReactNode}) {
-  return children(useClock(now => since === undefined ? Infinity : untilNext(total + elapsed(since, now))));
+  return children(useClock(now => since === undefined ? Infinity :
+    untilStart(since, now) + untilNext(total + elapsed(since, now))));
 }
 
 function GameLength({startedAt, endedAt}: {startedAt: number; endedAt?: number}) {
@@ -224,9 +232,9 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
   // Sorted by time, a player who takes their turn can pass one who does not.
   const now = useClock(time => {
     if (mode !== 'overview' || active?.key !== 'time') return Infinity;
-    const times = view.players.map(player => ({value: timeTaken(player, time) ?? 0, runs: player.timeTaken?.since !== undefined}));
-    return Math.min(...times.filter(t => t.runs).flatMap(t =>
-      times.filter(other => !other.runs && other.value >= t.value).map(other => other.value - t.value + 1)));
+    const times = view.players.map(player => ({value: timeTaken(player, time) ?? 0, since: player.timeTaken?.since}));
+    return Math.min(...times.flatMap(({value, since}) => since === undefined ? [] :
+      times.filter(other => other.since === undefined && other.value >= value).map(other => untilStart(since, time) + other.value - value + 1)));
   });
   const rows = view.players.map(player => {
     const cells = values(view, player, mode);
@@ -364,7 +372,7 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
                       <Text testID={'comparison.' + player.color + '.name' + suffix} numberOfLines={1} adjustsFontSizeToFit
                         style={[all.name, {fontSize: size.body}, passed && {opacity: 0.76}]}>{names[view.players.indexOf(player)]}</Text>
                       {!!general && <Text style={all.discount}>All −{general} M€</Text>}
-                      {!!status && !passed && <Text style={[all.status, heading]}>{status}</Text>}
+                      {!!status && !passed && <Text numberOfLines={1} adjustsFontSizeToFit style={[all.status, heading]}>{status}</Text>}
                     </View>
                   </View>
                   {group.map(({key, resource}, j) => {
@@ -375,7 +383,7 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
                         <Text style={[all.name, all.value, {fontSize: size.body}]}>{cells[key]}</Text>
                         <Text style={[all.grow, all.discount]}>−{off[key]}</Text>
                       </View> : resource ? <ResourceCell testID={id} player={player} players={view.players} resource={resource} /> :
-                        key === 'time' ? <Text numberOfLines={1} adjustsFontSizeToFit style={[all.name, all.value, {fontSize: size.small}]}>{time?.value ?? '?'}</Text> :
+                        key === 'time' ? <Text numberOfLines={1} adjustsFontSizeToFit style={[all.name, all.value, {fontSize: size.small}]}>{cellTime(time?.value)}</Text> :
                         <Text style={[all.name, all.value, {fontSize: size.body}]}>{cells[key] ?? '?'}</Text>}
                     </View>;
                   })}

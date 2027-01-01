@@ -1,5 +1,6 @@
 import {Platform} from 'react-native';
 import * as Store from 'expo-secure-store';
+import {serviceClock} from './serviceClock.ts';
 import {alertRecovery} from './alertRecovery.ts';
 import type {PlayerView} from './game.ts';
 export const endpoint: string = (process.env.EXPO_PUBLIC_TABLE_URL || 'http://127.0.0.1:38787').replace(/\/+$/, '');
@@ -171,6 +172,7 @@ export async function request<T>(token: string, path: string, body: object = {},
         ? {...body, supportsStackRanking: true} : body),
       signal: controller.signal,
     })]);
+    serviceClock.read(response.headers?.get('Date'));
     const value = await Promise.race([deadline, response.json()]);
 
     // An answer that was already here when the caller gave up is not one to act on.
