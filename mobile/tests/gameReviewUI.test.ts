@@ -63,7 +63,7 @@ test('finished and reopened games offer the review, preserving Rematch and the o
   assert.equal(rematch.mock.callCount(), 2);
 });
 
-test('generation selection sets all four readings together and persists across tabs and a same-seat refresh', async t => {
+test('generation selection sets every reading together and persists across tabs and a same-seat refresh', async t => {
   const focused: Element[] = [];
   t.mock.method(AccessibilityInfo, 'sendAccessibilityEvent', (node: Element) => focused.push(node));
   const view = game();
@@ -96,7 +96,7 @@ test('a restored partial log leaves breaks in the chart and shows no invented mo
   const view = game();
   view.players[0].victoryPointsByGeneration![1] = NaN;
   delete view.game.globalsPerGeneration;
-  const {id, tap, text, render} = await draw(t, play(view));
+  const {id, tap, text, render, get} = await draw(t, play(view));
   await tap('review.open');
   assert.doesNotMatch(text(id('review.scores')), /Key moments/);
   await tap('review.tab.pace');
@@ -104,7 +104,8 @@ test('a restored partial log leaves breaks in the chart and shows no invented mo
   assert.ok(!id('review.line.blue.1') && !id('review.line.blue.2'));
   assert.ok(id('review.point.blue.0') && id('review.line.red.1'));
   await tap('review.previous');
-  assert.match(text(id('review.pace')), /Sol.*Unavailable.*Temperature.*Unavailable/i);
+  assert.match(text(id('review.pace')), /Sol Unavailable/);
+  for (const label of ['Temperature', 'Oxygen', 'Oceans']) assert.ok(get('[aria-label="' + label + ', Unavailable"]'));
   const old = structuredClone(view);
   for (const p of old.players) delete p.victoryPointsByGeneration;
   await render(play(old));
@@ -180,8 +181,9 @@ test('a surviving global series keeps the generation axis when VP and oceans are
   const {tap, id} = await draw(t, play(view));
   await tap('review.open');
   await tap('review.tab.pace');
-  await act(() => measure(id('review.chart.oxygen'), 240, 42));
-  assert.ok(id('review.chart.oxygen').querySelector('[data-id="review.tick.3"]'));
+  await act(() => measure(id('review.chart.temperature'), 240, 114));
+  assert.ok(id('review.chart.temperature').querySelector('[data-id="review.tick.3"]'));
+  assert.ok(id('review.line.oxygen.1') && !id('review.point.oceans.0'));
 });
 
 test('coincident values and shared names keep distinct spoken colors and black keeps a visible outline', async t => {
@@ -220,7 +222,7 @@ test('the native sheet returns to the same results on escape and guards the open
   assert.ok(!get('aside') && id('scores.final') === title);
 });
 
-test('four measured plots keep aligned selection and announce the new generation', async t => {
+test('both graphs keep aligned selection and announce the new generation', async t => {
   Object.assign(screen, {fontScale: 1, width: 375});
   const speech: string[] = [];
   Object.assign(AccessibilityInfo, {announceForAccessibility: (text: string) => speech.push(text)});
@@ -228,16 +230,59 @@ test('four measured plots keep aligned selection and announce the new generation
   const {id, tap} = await draw(t, play(game()));
   await tap('review.open');
   await tap('review.tab.pace');
-  const axes = ['yellow', 'temperature', 'oxygen', 'oceans'];
-  for (const key of axes) await act(() => measure(id('review.chart.' + key), 252, key === 'yellow' ? 114 : 42));
+  const axes = ['yellow', 'temperature'];
+  for (const key of axes) await act(() => measure(id('review.chart.' + key), 252, 114));
   for (const key of axes) {
     for (let i = 0; i < 3; i++) assert.equal(native(id('review.point.' + key + '.' + i)).style.left + 7, i * 126);
   }
-  assert.equal(native(id('review.point.oxygen.2')).style.top + 7, 0);
-  assert.ok(Math.abs(native(id('review.point.temperature.1')).style.top + 7 - 42 * 2 / 38) < 0.001);
   await tap('review.previous');
   for (const key of axes) assert.equal(native(id('review.highlight.' + key)).style.left + 8, 126);
   assert.deepEqual(speech, ['Generation 2']);
+});
+
+test('the global requirements share one graph from their start to their goal', async t => {
+  const {id, tap, text, main} = await draw(t, play(game()));
+  await tap('review.open');
+  await tap('review.tab.pace');
+  const chart = id('review.chart.temperature');
+  await act(() => measure(chart, 252, 114));
+  assert.ok(!id('review.chart.oxygen') && !id('review.chart.oceans'));
+  assert.match(text(chart), /^GoalStart123$/);
+  const top = (point: string) => native(id('review.point.' + point)).style.top + 7;
+  for (const [point, share] of [['temperature.0', 18 / 38], ['oxygen.0', 8 / 14], ['oceans.0', 2 / 9],
+    ['temperature.1', 36 / 38], ['oxygen.1', 1], ['oceans.1', 1], ['temperature.2', 1]] as const) {
+    assert.ok(Math.abs(top(point) - 114 * (1 - share)) < 0.001, point);
+  }
+
+  // Each icon stands over the generation that completed it. Two of one generation never overlap.
+  const goals = ['temperature', 'oxygen', 'oceans'].map(key => native(id('review.goal.' + key)).style);
+  assert.deepEqual(goals.map(goal => goal.left + 8), [252, 126, 126]);
+  assert.ok(goals[1].top - goals[2].top >= 16);
+  assert.ok(native(chart.parentElement!).style.marginTop >= -goals[2].top);
+
+  // The lines differ without their color: one is whole, two have dashes of different lengths.
+  const dashes = ['temperature', 'oxygen', 'oceans'].map(key => id('review.line.' + key + '.1'));
+  assert.equal(dashes[0].childElementCount, 0);
+  const [oxygen, oceans] = dashes.slice(1).map(line => native(line.firstElementChild!).style.width);
+  assert.ok(oxygen > oceans);
+
+  // At the goal the lines run on, and only a requirement completed there has a mark.
+  assert.ok(id('review.line.oceans.2') && !id('review.point.oceans.2') && !id('review.point.oxygen.2'));
+  assert.equal(main.querySelectorAll('[data-id^="review.goal."]').length, 3);
+});
+
+test('a gap in the global history hides when a requirement was completed', async t => {
+  const view = game();
+  Reflect.deleteProperty(view.game.globalsPerGeneration![0], 'oceans');
+  const {id, tap, get} = await draw(t, play(view));
+  await tap('review.open');
+  await tap('review.tab.pace');
+  await act(() => measure(id('review.chart.temperature'), 252, 114));
+  assert.ok(!id('review.line.oceans.1') && id('review.line.oceans.2'));
+  assert.ok(id('review.point.oceans.1') && !id('review.goal.oceans') && id('review.goal.oxygen'));
+  await tap('review.generation');
+  await tap(get('[aria-label="Go to generation 1"]'));
+  assert.ok(get('[aria-label="Oceans, Unavailable"]') && get('[aria-label="Oxygen, 8%"]'));
 });
 
 test('a staged preview at the end of terraforming cannot open the finished game review', async t => {
@@ -389,9 +434,7 @@ for (const [width, fontScale] of [[375, 1], [375, 2.4], [440, 1], [440, 2.4]]) {
     const {id, tap} = await draw(t, play(game(5)));
     await tap('review.open');
     await tap('review.tab.pace');
-    for (const axis of ['black', 'temperature', 'oxygen', 'oceans']) {
-      await act(() => measure(id('review.chart.' + axis), 252, axis === 'black' ? 114 : 42));
-    }
+    for (const axis of ['black', 'temperature']) await act(() => measure(id('review.chart.' + axis), 252, 114));
     for (const generation of [3, 2]) {
       if (generation === 2) await tap('review.previous');
       const labels = [...id('review.pace').querySelectorAll('[aria-label$=" VP"]')];
@@ -399,7 +442,7 @@ for (const [width, fontScale] of [[375, 1], [375, 2.4], [440, 1], [440, 2.4]]) {
         .map((name, i) => name + ', ' + (generation === 3 ? 46 - i : 26 + i) + ' VP'));
       for (const label of labels) assert.equal(label.closest('[aria-hidden="true"]'), null);
       const outlines = id('review.pace').querySelectorAll('[data-id^="review.outline."]');
-      assert.equal(outlines.length, 5 + 5 * 3 + 3 * 3);
+      assert.equal(outlines.length, 5 + 5 * 3 + 3 + 3 + 2 + 2);
       for (const outline of outlines) assert.equal(outline.getAttribute('aria-hidden'), 'true');
     }
   });
