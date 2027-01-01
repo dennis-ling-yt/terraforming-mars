@@ -12,6 +12,7 @@ import {guardNextPress} from './turnDraft';
 import {useDetailFocus, useSheet} from './CardRow';
 import {cardInfo} from './cards';
 import {playerState} from './standings';
+import {duration} from './gameReview';
 import {keepTouch, usePressVisit} from './gameSwipes';
 import {balances, stockLabel} from './inventory';
 import {ResourceCell, resourceCellWidth} from './ResourceCell';
@@ -114,11 +115,49 @@ export function PlayerSwitcher({view, player, select}: {
 const modes = {overview: 'Overview', resources: 'Resources', tags: 'Tags'};
 type Mode = keyof typeof modes;
 export type ComparisonState = {mode: Mode; sort?: {key: string; production: boolean}};
+
+// Renders again after `wait` milliseconds, while that is known. Long waits are split, as a timer cannot hold them.
+function useClock(wait: (now: number) => number) {
+  const [, tick] = React.useReducer((n: number) => n + 1, 0);
+  const now = Date.now();
+  const ms = wait(now);
+  React.useEffect(() => {
+    if (ms === Infinity) return;
+    const timer = setTimeout(tick, Math.min(ms, 3600000));
+    return () => clearTimeout(timer);
+  });
+  return now;
+}
+
+// A running time shows seconds only during its first minute. One that ended reads as in the review.
+const shownTime = (ms: number, running: boolean) => duration(running && ms >= 60000 ? ms - ms % 60000 : ms);
+const untilNext = (ms: number) => ms < 60000 ? 1000 - ms % 1000 : 60000 - ms % 60000;
+const elapsed = (since: number, now: number) => Math.max(0, now - since);
+
+function timeTaken({responseSummary, timeTaken: taken}: PlayerView['players'][number], now: number) {
+  return responseSummary ? responseSummary.elapsedMs : taken && taken.total + (taken.since === undefined ? 0 : elapsed(taken.since, now));
+}
+
+// Only what shows a running time renders with the clock, never the whole table.
+function Clock({since, total = 0, children}: {since?: number; total?: number; children: (now: number) => React.ReactNode}) {
+  return children(useClock(now => since === undefined ? Infinity : untilNext(total + elapsed(since, now))));
+}
+
+function GameLength({startedAt, endedAt}: {startedAt: number; endedAt?: number}) {
+  const running = endedAt === undefined;
+  return <Clock since={running ? startedAt : undefined}>{now => {
+    const {value, spoken} = shownTime(elapsed(startedAt, endedAt ?? now), running);
+    return <Text testID="comparison.length" accessibilityLabel={'Game length ' + spoken} style={[type.small, all.length]}>
+      Game length <Text style={[all.name, all.value]}>{value}</Text>
+    </Text>;
+  }}</Clock>;
+}
+
 const tagOrder = ['science', 'plant', 'space', 'jovian', 'building', 'earth',
   'animal', 'microbe', 'power', 'city', 'wild', 'event'];
 type Column = {key: string; label: string; text?: string; icon?: string; resource?: keyof Units; locked?: boolean};
 
-function columns(mode: Mode, production: boolean, publicScores: boolean): Column[] {
+function columns(mode: Mode, production: boolean, publicScores: boolean, timed: boolean): Column[] {
   if (mode === 'overview') {
     return [
       {key: 'tr', text: 'TR', label: 'Terraform rating'},
@@ -126,6 +165,7 @@ function columns(mode: Mode, production: boolean, publicScores: boolean): Column
       {key: 'played', text: 'Played', label: 'Projects played'},
       {key: 'megacredits', text: 'M€', label: 'Megacredits'},
       {key: 'vp', text: 'VP', label: 'Victory points', locked: !publicScores},
+      ...timed ? [{key: 'time', text: 'Time', label: 'Time taken'}] : [],
     ];
   }
   if (mode === 'tags') return tagOrder.map(key => ({
@@ -176,10 +216,21 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
   const visit = usePressVisit(view);
   const seated = viewerSeat(view);
   const publicScores = view.game.phase === 'end' || view.game.gameOptions.showVP === 'all';
-  const fields = columns(mode, production, publicScores);
+  const {startedAt, endedAt} = view.game;
+  const timed = startedAt !== undefined && view.players.some(player => timeTaken(player, 0) !== undefined);
+  const fields = columns(mode, production, publicScores, timed);
   const active = fields.find(field => field.key === sort?.key && !field.locked);
+
+  // Sorted by time, a player who takes their turn can pass one who does not.
+  const now = useClock(time => {
+    if (mode !== 'overview' || active?.key !== 'time') return Infinity;
+    const times = view.players.map(player => ({value: timeTaken(player, time) ?? 0, runs: player.timeTaken?.since !== undefined}));
+    return Math.min(...times.filter(t => t.runs).flatMap(t =>
+      times.filter(other => !other.runs && other.value >= t.value).map(other => other.value - t.value + 1)));
+  });
   const rows = view.players.map(player => {
     const cells = values(view, player, mode, publicScores);
+    if (timed && mode === 'overview') cells.time = timeTaken(player, now);
     const stock = mode === 'resources' ? balances(player) : [];
     const item = stock.find(item => item.key === sort?.key);
     const value = item ? production ? item.production : item.amount : active && cells[active.key];
@@ -205,7 +256,8 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
       const amount = off?.[field.key];
       return amount ? 10 * String(cells[field.key]).length + 2 * (12 + 8 * String(amount).length) : 0;
     }))) :
-    field.key === 'vp' || field.key === 'played' ? Math.ceil(54 * textScale) : Math.ceil(36 * textScale);
+    field.key === 'time' ? Math.ceil(59 * textScale) :
+    field.key === 'vp' || field.key === 'played' ? Math.ceil((timed ? 50 : 54) * textScale) : Math.ceil(36 * textScale);
   const nameSpace = Math.max(72, 66 * textScale);
 
   // A discount in one section must reserve the same column width in every section.
@@ -224,7 +276,9 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
   }) ?? 1;
   const groups: Column[][] = [];
   for (let i = 0; i < fields.length; i += across) groups.push(fields.slice(i, i + across));
-  const ratio = across === 6 ? (overview ? 0.14 : mode === 'resources' ? 0.13 : 0.12) : across === 3 ? 0.20 : 0.29;
+
+  // With the times beside them the numbers keep to their least width, so that the names get the rest.
+  const ratio = across === 6 ? (timed && overview ? 0 : overview ? 0.14 : mode === 'resources' ? 0.13 : 0.12) : across === 3 ? 0.20 : 0.29;
   const heading = {fontSize: size.small};
   const paddingVertical = stripSpacing(width, fontScale).inset;
   return (
@@ -257,6 +311,7 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
           </Control>;
         })}
       </View>}
+      {overview && startedAt !== undefined && <GameLength startedAt={startedAt} endedAt={endedAt} />}
       {groups.map((group, index) => {
         const widths = group.map((field, j) => columnWidth(field, j, across));
         const spare = Math.max(0, (usableWidth - nameSpace - widths.reduce((a, b) => a + b, 0)) / widths.length);
@@ -287,36 +342,42 @@ export const AllPlayers = React.memo(function AllPlayers({view, select, browsing
             const state = view.game.phase !== 'end' && view.game.passedPlayers && playerState(view, player);
             const passed = state === 'Passed';
             const status = (overview || passed) && state;
+            const clocked = group.some(field => field.key === 'time');
             return (
-              <Control key={unique ? boardKey(player) : i} disabled={!unique || !seated} testID={'comparison.row.' + player.color + suffix} accessibilityRole="button"
-                accessibilityLabel={[seatLabel(view, player), turnPosition(view, player), status, general && 'All cards, ' + general + ' megacredits off',
-                  ...group.map(f => f.resource ?
-                  stockLabel(player, stock.find(item => item.key === f.resource)!) : f.label + ' ' + (cells[f.key] ?? 'unavailable') +
-                    (off?.[f.key] ? ', ' + off[f.key] + ' megacredits off' : ''))]
-                  .filter(Boolean).join(', ')} accessibilityHint={seated && unique ? 'Open board' : undefined}
-                onPress={guardNextPress(() => {if (seated && unique) select(player);}, visit)}
-                style={[all.row, {minHeight: height <= 650 ? layout.tap : 55 * scale}]}>
-                <View style={[all.identity, all.playerColumn]}>
-                  <SeatMark seat={player} passed={passed} scale={textScale} />
-                  <View style={all.grow}>
-                    <Text testID={'comparison.' + player.color + '.name' + suffix} numberOfLines={1} adjustsFontSizeToFit
-                      style={[all.name, {fontSize: size.body}, passed && {opacity: 0.76}]}>{names[view.players.indexOf(player)]}</Text>
-                    {!!general && <Text style={all.discount}>All −{general} M€</Text>}
-                    {!!status && !passed && <Text style={[all.status, heading]}>{status}</Text>}
+              <Clock key={unique ? boardKey(player) : i} since={clocked ? player.timeTaken?.since : undefined} total={player.timeTaken?.total}>{now => {
+                const ms = clocked ? timeTaken(player, now) : undefined;
+                const time = ms === undefined ? undefined : shownTime(ms, endedAt === undefined);
+                return <Control disabled={!unique || !seated} testID={'comparison.row.' + player.color + suffix} accessibilityRole="button"
+                  accessibilityLabel={[seatLabel(view, player), turnPosition(view, player), status, general && 'All cards, ' + general + ' megacredits off',
+                    ...group.map(f => f.resource ?
+                    stockLabel(player, stock.find(item => item.key === f.resource)!) : f.label + ' ' + ((f.key === 'time' ? time?.spoken : cells[f.key]) ?? 'unavailable') +
+                      (off?.[f.key] ? ', ' + off[f.key] + ' megacredits off' : ''))]
+                    .filter(Boolean).join(', ')} accessibilityHint={seated && unique ? 'Open board' : undefined}
+                  onPress={guardNextPress(() => {if (seated && unique) select(player);}, visit)}
+                  style={[all.row, {minHeight: height <= 650 ? layout.tap : 55 * scale}]}>
+                  <View style={[all.identity, all.playerColumn]}>
+                    <SeatMark seat={player} passed={passed} scale={textScale} />
+                    <View style={all.grow}>
+                      <Text testID={'comparison.' + player.color + '.name' + suffix} numberOfLines={1} adjustsFontSizeToFit
+                        style={[all.name, {fontSize: size.body}, passed && {opacity: 0.76}]}>{names[view.players.indexOf(player)]}</Text>
+                      {!!general && <Text style={all.discount}>All −{general} M€</Text>}
+                      {!!status && !passed && <Text style={[all.status, heading]}>{status}</Text>}
+                    </View>
                   </View>
-                </View>
-                {group.map(({key, resource}, j) => {
-                  const id = 'comparison.' + player.color + '.' + key;
-                  return <View key={key} testID={resource ? undefined : id} style={[all.cell, sizes[j], active?.key === key && all.focused]}>
-                    {off?.[key] ? <View style={all.pair}>
-                      <View style={all.grow} />
-                      <Text style={[all.name, all.value, {fontSize: size.body}]}>{cells[key]}</Text>
-                      <Text style={[all.grow, all.discount]}>−{off[key]}</Text>
-                    </View> : resource ? <ResourceCell testID={id} player={player} players={view.players} resource={resource} /> :
-                      <Text style={cells[key] === 'Hidden' ? type.small : [all.name, all.value, {fontSize: size.body}]}>{cells[key] ?? '?'}</Text>}
-                  </View>;
-                })}
-              </Control>
+                  {group.map(({key, resource}, j) => {
+                    const id = 'comparison.' + player.color + '.' + key;
+                    return <View key={key} testID={resource ? undefined : id} style={[all.cell, sizes[j], active?.key === key && all.focused]}>
+                      {off?.[key] ? <View style={all.pair}>
+                        <View style={all.grow} />
+                        <Text style={[all.name, all.value, {fontSize: size.body}]}>{cells[key]}</Text>
+                        <Text style={[all.grow, all.discount]}>−{off[key]}</Text>
+                      </View> : resource ? <ResourceCell testID={id} player={player} players={view.players} resource={resource} /> :
+                        key === 'time' ? <Text numberOfLines={1} adjustsFontSizeToFit style={[all.name, all.value, {fontSize: size.small}]}>{time?.value ?? '?'}</Text> :
+                        <Text style={cells[key] === 'Hidden' ? type.small : [all.name, all.value, {fontSize: size.body}]}>{cells[key] ?? '?'}</Text>}
+                    </View>;
+                  })}
+                </Control>;
+              }}</Clock>
             );
           })}
         </View>;
@@ -362,4 +423,5 @@ const all = StyleSheet.create({
   focused: {backgroundColor: c.revisionSurface},
   value: {fontVariant: ['tabular-nums'], textAlign: 'center'},
   note: {marginTop: 12},
+  length: {paddingVertical: 4},
 });

@@ -87,6 +87,46 @@ test('overlapping waits include time away and count only the committed staged an
   ]);
 });
 
+test('a view tells the length of the game and each total, and keeps its version while the clock runs', async t => {
+  const {api, stack, id, at, view} = await projects(t);
+  const taken = ({players}) => Object.fromEntries(players.map(p => [p.name, p.timeTaken]));
+  const first = await view(0);
+  const expected = {sol: {total: 50, since: start + 80}, luna: {total: 50}};
+  assert.deepEqual(taken(first), expected);
+
+  // The engine dates a new game by the real clock, which this table does not replace.
+  const age = Date.now() - first.game.startedAt;
+  assert.ok(age >= 0 && age < 60000, String(age));
+  assert.equal(first.game.endedAt, undefined);
+  await at(5000);
+  await stack.restart();
+  await at(9000);
+  for (const seat of [0, 1]) assert.deepEqual(taken(await view(seat)), expected);
+  assert.equal((await view(0)).version, first.version);
+
+  // One record that cannot be trusted hides that player's time, and a game without records hides all.
+  const meta = await at(9000);
+  const broken = structuredClone(meta);
+  broken.players[0].pending = 'stale';
+  await at(9000, {meta: broken});
+  assert.deepEqual(taken(await view(1)), {sol: undefined, luna: {total: 50}});
+  await at(9000, {meta: {...meta, responseRevision: undefined}});
+  assert.deepEqual(taken(await view(1)), {sol: undefined, luna: undefined});
+  await at(9000, {meta});
+
+  await at(20000, {final: true});
+  const {requestId} = await view(0);
+  const end = await api(0, 'move', {id, requestId, action: {type: 'or', index: 1, response: {type: 'option'}}});
+  assert.deepEqual(taken(end), {sol: undefined, luna: undefined});
+  const sol = end.players.find(p => p.name === 'sol');
+  assert.equal(sol.responseSummary.elapsedMs, 50 + 20000 - 80);
+  assert.equal(end.game.startedAt, first.game.startedAt);
+  assert.equal(end.game.endedAt, start + 20000);
+  await at(90000);
+  await stack.restart();
+  assert.equal((await view(1)).game.endedAt, start + 20000);
+});
+
 test('separate confirmations each count and an optional draft change leaves the wait closed', async t => {
   const {api, id, at, step, view} = await projects(t);
   for (const revision of [6, 7]) {

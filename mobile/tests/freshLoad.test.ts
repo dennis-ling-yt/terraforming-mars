@@ -40,6 +40,7 @@ function record(seed: number, length: number) {
   const pick = generator(seed);
   let state: State = engine.create(names, false, 'yours', !!process.env.MARS_FRESH_FAST);
   const steps: Array<Step> = [];
+  const startedAt = Date.now() - 50000;
   while (steps.length < length) {
     const {views, log} = engine.inspect(state, true);
     const marker = steps.length + ':3:v2';
@@ -47,8 +48,12 @@ function record(seed: number, length: number) {
       const {id, game, players, thisPlayer, ...rest} = view;
       const turnWindow = engine.turnWindowFor(view, log, state);
       const strip = ({id, ...player}: PlayerView['thisPlayer'] & {id?: string}) => player;
+      const end = game.phase === 'end';
+      const time = (elapsedMs: number, seat: number) => end ? {responseSummary: {elapsedMs, responses: steps.length}} :
+        {timeTaken: {total: elapsedMs, since: views[seat].waitingFor ? startedAt + steps.length * 1000 : undefined}};
       return JSON.parse(JSON.stringify({...rest, turnWindow, recap: rest.waitingFor && turnWindow && engine.recapPreview(turnWindow),
-        marker, invitedNames: [], game, players: players.map(strip), thisPlayer: strip(thisPlayer)}));
+        marker, invitedNames: [], game: {...game, startedAt, endedAt: end ? startedAt + steps.length * 1000 : undefined},
+        players: players.map(p => ({...strip(p), ...time(steps.length * 1000, names.indexOf(p.name))})), thisPlayer: strip(thisPlayer)}));
     })};
     steps.push(step);
     if (views[0].game.phase === 'end') break;

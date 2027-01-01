@@ -20,7 +20,7 @@ function samples(values: number[] | undefined, n: number, total: number | undefi
 
 type Moment = {generation: number; text: string};
 
-function duration(ms: number) {
+export function duration(ms: number) {
   if (ms === 0) return {value: '0s', spoken: '0 seconds'};
   if (ms < 1000) return {value: '<1s', spoken: 'less than one second'};
   const units = [

@@ -28,6 +28,13 @@ export type Table = {
   names: {name: string; joined: number; computer?: import('./computers').Difficulty}[];
   turn?: boolean;
   waiting?: string;
+
+  // Missing from servers that only say whose turn it is. Each name is ready to show.
+  waits?: Array<string>;
+  computerStatus?: 'playing' | 'paused';
+
+  // The final ranking, best first.
+  result?: Array<{name: string; label: string; rank: number; points: number}>;
   joined: boolean;
   muted: boolean;
   offline?: boolean;
