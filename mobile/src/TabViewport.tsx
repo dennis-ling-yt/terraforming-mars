@@ -7,6 +7,9 @@ export const tabGap = 12;
 /* The lists of a game's tabs, each as a call that takes it to its top if it is in front. */
 export const TabLists = React.createContext<Set<() => void> | undefined>(undefined);
 
+// How long a scroll event from before the jump to the top can still arrive, in milliseconds. It tells of a place the list has left.
+const inFlight = 250;
+
 type List = React.ComponentRef<typeof ScrollView>;
 
 /* A list that goes to its top when the player taps the tab that is already open. `anchor` holds the offset it keeps. */
@@ -20,6 +23,7 @@ export function TabScroll({ref, anchor, ...props}: Omit<React.ComponentProps<typ
 
   // A list that cannot be scrolled stands behind something else.
   const held = props.scrollEnabled === false;
+  const jump = React.useRef(0);
   React.useLayoutEffect(() => {
     if (!lists || held) return;
     const toTop = () => {
@@ -27,12 +31,23 @@ export function TabScroll({ref, anchor, ...props}: Omit<React.ComponentProps<typ
 
       // A card that changes its height before the scroll event must not take the list back.
       if (anchor) anchor.offset = 0;
+      jump.current = Date.now() + inFlight;
       list.current?.scrollTo?.({y: 0, animated: false});
     };
     lists.add(toTop);
     return () => {lists.delete(toTop);};
   }, [lists, cover, list, held, anchor]);
-  return <ScrollView {...props} ref={list} />;
+  const {onScroll, onScrollBeginDrag} = props;
+  return <ScrollView {...props} ref={list}
+    onScrollBeginDrag={e => {
+      jump.current = 0;
+      onScrollBeginDrag?.(e);
+    }}
+    {...onScroll && {onScroll: (e: Parameters<typeof onScroll>[0]) => {
+      if (Date.now() < jump.current && e.nativeEvent.contentOffset.y > 0) return;
+      jump.current = 0;
+      onScroll(e);
+    }}} />;
 }
 
 // Clip scrolling content above the tabs without changing list measurements or return offsets.

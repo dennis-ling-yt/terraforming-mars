@@ -9,11 +9,11 @@ const {default: PlaySession} = await import('../src/PlaySession.tsx');
 const {default: Activity} = await import('../src/Activity.tsx');
 const view = before as unknown as PlayerView;
 
-function play(view: PlayerView) {
+function play(view: PlayerView, props: Partial<React.ComponentProps<typeof PlaySession>> = {}) {
   return h(PlaySession, {service: 'local', view, account: 'sol', table: 'one', title: 'First', busy: false,
     save() {}, onBack() {}, onRematch() {}, async onRefresh() {}, onSubmit() {},
     onPreview: () => assert.fail(), onPreviewFailure: () => assert.fail(),
-    history: route => h(Activity, {...route, id: 'one', token: '', foreground: true, view, spaces: [], names: {}, revision: 'one', expired() {}})});
+    history: route => h(Activity, {...route, id: 'one', token: '', foreground: true, view, spaces: [], names: {}, revision: 'one', expired() {}}), ...props});
 }
 
 /* Records where each list goes, and tells the list as a phone does. */
@@ -161,4 +161,35 @@ test('a card that changes its height right after the tap does not take the hand 
   await tap('tab.2');
   await act(() => size(0, 265));
   assert.deepEqual(moves, [0]);
+
+  // What the list reported before the tap can still be on its way.
+  await act(() => size(0, 240));
+  await act(() => scrolled(id('cards.scroll'), 520));
+  await act(() => size(0, 265));
+  assert.deepEqual(moves, [0]);
+
+  // The player's own drag counts at once.
+  await act(() => size(0, 240));
+  await act(() => {
+    Reflect.get(native(id('cards.scroll')), 'onScrollBeginDrag')({});
+    scrolled(id('cards.scroll'), 510);
+    Reflect.get(native(id('cards.scroll')), 'onScrollEndDrag')({nativeEvent: {contentOffset: {x: 0, y: 510}}});
+  });
+  await act(() => size(0, 265));
+  assert.deepEqual(moves, [0, 535]);
+});
+
+test('a tap during the bounce of a list keeps the room for a notice at the end of Turn', async t => {
+  lists(t);
+  const offer = {type: 'or', title: 'Take your next action', buttonLabel: 'Choose', options: [{type: 'option', title: 'Pass', buttonLabel: 'Pass'}]};
+  const turn = {...view, waitingFor: offer} as unknown as PlayerView;
+  const {id, tap} = await draw(t, play(turn, {delayed: true, notice: h('span', {}, 'Updates are delayed')}));
+  await act(() => measure(id('turn.scroll').parentElement!.parentElement!.lastElementChild!, 375, 100));
+  const space = () => Object.assign({}, ...Reflect.get(native(id('turn.scroll')), 'contentContainerStyle')).paddingBottom;
+  const before = space();
+  await act(() => scrolled(id('turn.scroll'), -30));
+  assert.equal(space(), before - 100);
+  await tap('tab.0');
+  await act(() => scrolled(id('turn.scroll'), 120));
+  assert.equal(space(), before);
 });

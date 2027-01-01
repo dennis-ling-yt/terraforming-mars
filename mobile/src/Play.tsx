@@ -878,7 +878,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
         <Layer hidden={swapped || review}>
           <TabScroll testID="turn.scroll" ref={scroller} anchor={anchor} {...refresh('turn0', active && !swapped && !review && !reference, {onScroll: e => {
             const y = e.nativeEvent.contentOffset.y;
-            if (Platform.OS === 'ios' && (y < 0) !== (anchor.offset < 0)) setReturning(y < 0);
+            if (Platform.OS === 'ios') setReturning(y < 0);
 
             // Removing the warning's space while it is in view would clamp the scroll offset.
             if (covered || keepSpace) {
