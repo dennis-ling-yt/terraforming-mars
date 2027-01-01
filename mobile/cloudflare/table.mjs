@@ -88,20 +88,28 @@ export function publicView(view, log, table, state) {
     const computer = seats.find(p => p.name === player.name)?.computer;
     return computer ? {...player, computer} : player;
   };
-  // Match the lobby's invitation status. A turn owner can differ from the
-  // player answering a card, so keep the pending decision metadata private.
+  // Match the lobby's invitation status. A turn owner can differ from the player answering a card.
+  // Say who is waited for and since when, and nothing about the decision.
   const invitedNames = seats.filter(seat => !seat.joined).map(seat => seat.name);
   const visible = players.map(strip);
-  if (game.phase === 'end' && table.phase === 'end' && table.responseRevision === revision) {
-    const tracked = trackedSeats(table, p => p.joined && p.pending === null &&
+  const ended = game.phase === 'end';
+  if (ended === (table.phase === 'end') && table.responseRevision === revision) {
+    const tracked = trackedSeats(table, (p, i) => p.joined && (p.pending === null || !ended && p.pending === state.requestIds[i]) &&
       seats.filter(s => s.name === p.name).length === 1 && visible.filter(v => v.name === p.name).length === 1);
     for (const player of visible) {
       const owner = seats.find(p => p.name === player.name);
       if (!tracked.has(owner)) continue;
-      const {elapsedMs, responses} = owner.responseTime;
-      player.responseSummary = {elapsedMs, responses};
+      const {elapsedMs, responses, startedAt} = owner.responseTime;
+      if (ended) player.responseSummary = {elapsedMs, responses};
+      else player.timeTaken = {total: elapsedMs, since: startedAt};
     }
   }
+
+  // A view keeps its version while nothing happens, so it holds times and never a running clock.
+  // The engine writes the last line of its log when the game ends.
+  const startedAt = state.saved.createdTimeMs;
+  const endedAt = ended ? log.at(-1)?.timestamp : undefined;
+  if (nonnegative(startedAt) && (!ended || endedAt >= startedAt)) Object.assign(board, {startedAt, endedAt});
   return {...rest, marker: changeMarker(revision, table), computerStatus, invitedNames,
     game: board, players: visible, thisPlayer: strip(thisPlayer)};
 }
