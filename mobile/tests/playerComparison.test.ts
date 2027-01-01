@@ -51,23 +51,20 @@ test('current public values use the authorized score, hand counts and signed sto
   }
 });
 
-test('private scores stay out of both visible and spoken values when the viewer changes', async t => {
+test('the score column stays away while scores are private, whoever looks', async t => {
   const view = game(2);
   view.game.gameOptions.showVP = 'yours';
   const {main, id, text, render} = await draw(t, comparison(view));
-  assert.equal(text(id('comparison.red.vp')), '0');
-  assert.equal(text(id('comparison.green.vp')), 'Hidden');
-  assert.match(label(id('comparison.green.vp')), /^Nova, .*Victory points Hidden/);
-  assert.doesNotMatch(main.innerHTML, /750|751/);
+  const none = () => assert.doesNotMatch(main.innerHTML, /comparison\.[a-z]+\.vp|Victory points|Hidden|750|751/);
+  none();
   await render(comparison({...view, color: 'green', thisPlayer: view.players[1]}));
-  assert.equal(text(id('comparison.green.vp')), '751');
-  assert.equal(text(id('comparison.red.vp')), 'Hidden');
-  assert.doesNotMatch(main.innerHTML, /750/);
+  none();
   view.game.gameOptions.showVP = 'none';
   await render(comparison(view));
-  assert.equal(text(id('comparison.red.vp')), 'Hidden');
-  assert.equal(text(id('comparison.green.vp')), 'Hidden');
-  assert.doesNotMatch(main.innerHTML, /Victory points [0-9]|750|751/);
+  none();
+  view.game.phase = 'end';
+  await render(comparison({...view}));
+  assert.equal(text(id('comparison.green.vp')), '751');
 });
 
 test('a replacement in the same color never inherits the former private score', async t => {
@@ -76,7 +73,7 @@ test('a replacement in the same color never inherits the former private score', 
   view.thisPlayer.victoryPointsBreakdown.total = 915;
   view.game.gameOptions.showVP = 'yours';
   const {main, id, text, render} = await draw(t, comparison(view));
-  assert.equal(text(id('comparison.red.vp')), 'Hidden');
+  assert.ok(!id('comparison.red.vp'));
   assert.doesNotMatch(main.innerHTML, /915|750/);
   view.game.gameOptions.showVP = 'all';
   await render(comparison(view));
@@ -184,16 +181,10 @@ for (const [width, fontScale] of [[375, 1], [375, 1.6], [440, 1], [440, 1.6]]) {
     score('Luna', '31');
     view.game.gameOptions.showVP = 'yours';
     await render(comparison(view));
-    score('Sol', '26');
-    score('Luna', 'Hidden');
-    score('Nova', 'Hidden');
-    for (const cell of main.querySelectorAll<HTMLElement>('[aria-label*=", Victory points "]')) {
-      assert.doesNotMatch(text(cell.querySelector('[data-id$=".vp"]')!), /31|751/);
-    }
+    assert.doesNotMatch(main.innerHTML, /\.vp"|Victory points|751/);
     view.players.push({...view.players[0]});
     await render(comparison(view));
-    score('Sol', 'Hidden');
-    assert.ok(!get('[aria-label$="Victory points 26"]'));
+    assert.doesNotMatch(main.innerHTML, /\.vp"|Victory points|751/);
   });
 
   test('an incomplete Overview seat has no invented number or private score at ' + size, async t => {
@@ -203,7 +194,7 @@ for (const [width, fontScale] of [[375, 1], [375, 1.6], [440, 1], [440, 1.6]]) {
     Reflect.deleteProperty(view.players[0], 'name');
     Reflect.deleteProperty(view.players[0], 'color');
     const {get, text} = await draw(t, comparison(view));
-    const unknown = get('[aria-label^="Unknown player"][aria-label*="Victory points Hidden"]');
+    const unknown = get('[aria-label^="Unknown player"]');
     assert.ok(unknown);
     assert.doesNotMatch(label(unknown) + text(), /undefined|Seat 0/);
   });
@@ -287,6 +278,26 @@ test('without times from the service Overview stays as it was', async t => {
   await render(comparison({...view}));
   assert.equal(main.querySelector('[data-id="comparison.length"]'), null);
 });
+
+// The last number is how many columns the first part has.
+for (const [width, fontScale, times, letters, columns] of [
+  [375, 1, true, 10, 5], [375, 1, false, 10, 4], [375, 1.35, true, 8, 3], [375, 1.35, false, 8, 4],
+  [440, 1, true, 12, 5], [440, 1.35, true, 8, 3], [440, 1.35, false, 8, 4], [440, 1.65, false, 8, 2],
+] as const) {
+  test(`names get the room of a private score at ${width} scale ${fontScale} ${times ? 'with' : 'without'} times`, async t => {
+    t.mock.timers.enable({apis: ['Date'], now});
+    Object.assign(screen, {width, fontScale});
+    const view = game();
+    view.game.gameOptions.showVP = 'yours';
+    view.game.startedAt = now;
+    view.players[1].name = 'bartholomew_whitlock';
+    if (times) for (const player of view.players) player.timeTaken = {total: 1439 * minute};
+    const {id, text} = await draw(t, comparison(view));
+    const name = text(id('comparison.green.name'));
+    assert.ok(name.replace('…', '').length >= letters, name);
+    assert.equal(id('comparison.reset').parentElement!.children.length - 1, columns);
+  });
+}
 
 test('five players keep their time in one table on a small phone', async t => {
   t.mock.timers.enable({apis: ['Date'], now});
