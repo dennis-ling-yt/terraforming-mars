@@ -377,12 +377,12 @@ test('the visible card and its offset survive a taller predecessor and a decisio
   assert.equal(offsets.at(-1), 220);
   const next = ['Loan', ...dozen];
   await render(await session(game(next, 'more')));
-  await tap('tab.2');
+  assert.ok(Reflect.get(native(id('tab.2')), 'accessibilityState').selected);
   await measured(next, 130);
   assert.equal(offsets.at(-1), 200);
   offsets.length = 0;
   await render(await session(game(next, 'again')));
-  await tap('tab.2');
+  assert.ok(Reflect.get(native(id('tab.2')), 'accessibilityState').selected);
   await measured(next, 130);
   assert.deepEqual(offsets, [200]);
 });
