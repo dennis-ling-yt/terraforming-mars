@@ -218,7 +218,7 @@ test('Overview tells the length of the game and the time each person has taken, 
   screen.width = 375;
   const {id, text, tap} = await draw(t, comparison(timed()));
   const column = () => ['red', 'green', 'yellow'].map(color => text(id('comparison.' + color + '.time')));
-  assert.deepEqual(column(), ['2h 14m', '?', '2h 12m']);
+  assert.deepEqual(column(), ['2h 14m', '', '2h 12m']);
   assert.equal(text(id('comparison.length')), 'Game length 2d');
   assert.match(label(id('comparison.red.time')), /Time taken 2 hours 14 minutes/);
   assert.match(label(id('comparison.green.time')), /Time taken unavailable/);
@@ -228,7 +228,7 @@ test('Overview tells the length of the game and the time each person has taken, 
   await act(async () => t.mock.timers.tick(29999));
   assert.deepEqual(renders, []);
   await act(async () => t.mock.timers.tick(1));
-  assert.deepEqual(column(), ['2h 14m', '?', '2h 13m']);
+  assert.deepEqual(column(), ['2h 14m', '', '2h 13m']);
   assert.match(label(id('comparison.yellow.time')), /Time taken 2 hours 13 minutes/);
   assert.ok(!renders.some(({name}) => name === 'AllPlayers'));
   assert.equal(renders.filter(({name}) => name === 'Clock').length, 1);
@@ -298,7 +298,7 @@ test('a finished game tells the times of its review', async t => {
   const [time] = review(view)!.rows.find(row => row.color === 'red')!.responseValues!;
   assert.equal(time.value, '3m 12s');
   assert.equal(text(id('comparison.red.time')), time.value);
-  assert.equal(text(id('comparison.yellow.time')), '?');
+  assert.equal(text(id('comparison.yellow.time')), '');
   assert.equal(text(id('comparison.length')), 'Game length 1h 30m');
 });
 

@@ -139,8 +139,8 @@ const elapsed = (since: number, now: number) => Math.max(0, now - since);
 // A clock that is behind shows no change until it reaches the start.
 const untilStart = (since: number, now: number) => Math.max(0, since - now);
 
-// From 100 days on, the hours have no room beside the days.
-const cellTime = (value = '?') => value.length > 7 ? value.split(' ')[0] : value;
+// From 100 days on, the hours have no room beside the days. A computer or an invited player has no time to show.
+const cellTime = (value = '') => value.length > 7 ? value.split(' ')[0] : value;
 
 function timeTaken({responseSummary, timeTaken: taken}: PlayerView['players'][number], now: number) {
   return responseSummary ? responseSummary.elapsedMs : taken && taken.total + (taken.since === undefined ? 0 : elapsed(taken.since, now));
