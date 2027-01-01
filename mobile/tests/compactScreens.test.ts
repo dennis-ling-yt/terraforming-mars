@@ -104,7 +104,7 @@ test('Retry stays first and shares a page only with the entire measured group', 
 test('an unfiltered board puts tools beside the totals without repeating the board count', async t => {
   const {id, text} = await draw(t, h(CardList, {mode: 'played', draft: {}, view, cards: view.thisPlayer.tableau}));
   assert.doesNotMatch(text(), /1 of 1 board cards|Your tags/);
-  assert.ok(id('filters.search').closest('[data-id="board.tags"]')?.querySelector('[data-art="tag-building"]'));
+  assert.ok(id('filters.search').closest('[data-id="filters.tagRow"]')?.querySelector('[data-art="tag-building"]'));
 });
 
 test('a city link centers the symbol beside the word and keeps the full tap area', async t => {
@@ -131,7 +131,7 @@ test('board search replaces the tools and updates a persistent result count', as
   const {id, tap} = await draw(t, h(CardList, {mode: 'played', draft: {}, view, cards: view.thisPlayer.tableau}));
   const count = id('filters.count');
   assert.ok(count);
-  assert.ok(id('board.tags'));
+  assert.ok(id('filters.tagRow'));
   await tap('filters.search');
   assert.equal(id('filters.count'), count);
   assert.ok(!id('filters.ready'));

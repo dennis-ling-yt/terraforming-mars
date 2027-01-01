@@ -137,7 +137,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     assert.deepEqual(names(start), ['CrediCor', 'Donation', 'Supply Drop']);
     assert.deepEqual(names(played), ['Earth Catapult', 'Research Outpost']);
     assert.match(text(board), /My board.*22 TR.*2 in hand.*24 VP.*All projects.*Earth Catapult −2 M€.*Research Outpost −1 M€/);
-    assert.ok(id('board.tags').querySelector('[aria-label="Science ×1"]'));
+    assert.ok(tool(board, 'tagRow').querySelector('[aria-label="Science ×1"]'));
     const heading = played.previousElementSibling!;
     assert.equal(heading.getAttribute('data-role'), 'header');
     assert.equal(heading.textContent, 'Played · 2');

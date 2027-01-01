@@ -192,7 +192,7 @@ export const TabBar = React.memo(function TabBar({table, tab, bottom, searching,
       style={[s.pill, {width: step, transform: pill ?? [{translateX: index * step}]}]} />
     {tabs.map(([i, name, icon], index) => {
       const selected = !searching && tab === i;
-      const disabled = searching || i === 3 && busy;
+      const disabled = searching || i === 3 && !selected && busy;
       const color = !searching && (hovered === undefined ? selected : hovered === index) ? c.cyan : c.muted;
       const waiting = i === 0 && pending;
       return <Control key={name} testID={`tab.${i}`} accessibilityRole="tab" visit={visit}

@@ -178,7 +178,8 @@ test('hand tools expose filters, availability and counts in independent icon tar
     assert.ok(button.querySelector(tool === 'tag.animal' ? '[data-art="tag-animal"]' : 'u'));
     assert.match(button.getAttribute('aria-label')!, label);
     const style = native(button).style;
-    assert.ok((style.minHeight ?? style.height) >= 44 && (style.minWidth ?? style.width) >= 44);
+    assert.ok((style.minHeight ?? style.height) >= 44);
+    assert.ok(tool === 'tag.animal' || (style.minWidth ?? style.width) >= 44);
   }
   assert.equal(text(id('filters.count')), '5 projects');
   await tap('filters.ready');

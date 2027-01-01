@@ -1,7 +1,30 @@
 import React from 'react';
-import {Platform, View, type ViewStyle} from 'react-native';
+import {Platform, ScrollView, View, type ViewStyle} from 'react-native';
+import {CurrentCover} from './cover';
 
 export const tabGap = 12;
+
+/* The lists of a game's tabs, each as a call that takes it to its top if it is in front. */
+export const TabLists = React.createContext<Set<() => void> | undefined>(undefined);
+
+type List = React.ComponentRef<typeof ScrollView>;
+
+/* A list that goes to its top when the player taps the tab that is already open. */
+export function TabScroll({ref, ...props}: Omit<React.ComponentProps<typeof ScrollView>, 'ref'> & {ref?: React.RefObject<List | null>}) {
+  const own = React.useRef<List>(null);
+  const list = ref ?? own;
+  const lists = React.useContext(TabLists);
+  const cover = React.useContext(CurrentCover);
+  React.useLayoutEffect(() => {
+    if (!lists) return;
+    const toTop = () => {
+      if (!cover?.covered) list.current?.scrollTo?.({y: 0, animated: false});
+    };
+    lists.add(toTop);
+    return () => {lists.delete(toTop);};
+  }, [lists, cover, list]);
+  return <ScrollView {...props} ref={list} />;
+}
 
 // Clip scrolling content above the tabs without changing list measurements or return offsets.
 export function TabViewport({clearance, children, finding}: {clearance: number; children: React.ReactNode; finding?: boolean}) {
