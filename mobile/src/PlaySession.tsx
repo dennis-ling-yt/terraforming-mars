@@ -170,7 +170,7 @@ function Session(props: Props & {identity: string}) {
         style={[{position: 'absolute', top, left: 0, right: 0, bottom: 0},
           !history && (Platform.OS === 'web' ? {visibility: 'hidden'} as object : {opacity: 0})]}>
         <Covered value={!history || stockOpen || !!props.covered}>
-          <TabViewport clearance={historyInset}>
+          <TabViewport clearance={historyInset} under={!props.notice}>
             {props.history({visible: history, direct, locate: setPlacement, clearance: historyInset})}
           </TabViewport>
           {props.notice && <View style={{position: 'absolute', left: 0, right: 0, bottom: clearance, backgroundColor: c.bg}}

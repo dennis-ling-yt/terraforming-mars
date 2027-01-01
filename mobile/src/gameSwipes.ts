@@ -9,8 +9,12 @@ function movedFrom(start: NativeTouchEvent, touch: NativeTouchEvent) {
 }
 
 type Route = {index: number; count: number; select: (index: number) => void; pair?: string};
-type TabMotion = {move: (distance: number) => void; finish: (changing: boolean) => void; snap: () => void};
-type Drag = {start: NativeTouchEvent; route: Route; width: number; motion?: TabMotion; state: 'waiting' | 'requested' | 'claimed'};
+type TabMotion = {move: (distance: number) => void; follow: (x: number) => void; finish: (changing: boolean) => void; snap: () => void};
+
+// The left edge of the first tab on the page and the width of each tab.
+type Track = {left: number; step: number};
+type Drag = {start: NativeTouchEvent; route: Route; width: number; motion?: TabMotion; track?: Track;
+  state: 'waiting' | 'requested' | 'claimed'};
 
 export const GameSwipes = React.createContext<Swipes | undefined>(undefined);
 
@@ -149,7 +153,8 @@ export class Swipes {
   blocked = false;
   reader = true;
   windowWidth = 0;
-  barWidth = 0;
+  // Highlights the tab under a finger sliding along the bar.
+  hover?: (index?: number) => void;
   private pageWidth = 0;
   private drag?: Drag;
   private contact?: NativeTouchEvent;
@@ -165,20 +170,22 @@ export class Swipes {
 
   interrupt = () => {
     this.drag = undefined;
+    this.hover?.();
     this.motion?.snap();
   };
 
   finish(changing: boolean) {
     const drag = this.drag;
     this.drag = undefined;
+    if (drag?.track) this.hover?.();
     drag?.motion?.finish(changing);
   }
 
-  begin = ({nativeEvent: start}: GestureResponderEvent, route = this.page, width?: number) => {
+  begin = ({nativeEvent: start}: GestureResponderEvent, route = this.page, width?: number, track?: Track) => {
     if (!this.page || !route || !this.active || this.blocked || this.reader || this.repeat === start.timestamp ||
         start.touches.length !== 1 || start.pageX < 24 || start.pageX > this.windowWidth - 24) return;
     this.drag = {start, route, width: width || this.pageWidth || this.windowWidth,
-      state: 'waiting', motion: route === this.page ? this.motion : undefined};
+      track, state: 'waiting', motion: route === this.page ? this.motion : undefined};
   };
 
   // A button can still receive a press after a drag inside its bounds.
@@ -244,19 +251,24 @@ export class Swipes {
       const drag = this.drag;
       if (drag?.state !== 'requested' || !this.matches(nativeEvent, drag)) return;
       drag.state = 'claimed';
-      drag.motion?.move(drag.start.pageX - nativeEvent.pageX);
+      this.follow(drag, nativeEvent);
     },
     onResponderReject: this.cancel,
     onResponderTerminate: this.cancel,
     onResponderMove: ({nativeEvent}: GestureResponderEvent) => {
       const drag = this.drag;
       if (drag?.state === 'claimed' && this.matches(nativeEvent, drag)) {
-        drag.motion?.move(drag.start.pageX - nativeEvent.pageX);
+        this.follow(drag, nativeEvent);
       }
     },
     onResponderRelease: ({nativeEvent}: GestureResponderEvent) => {
       const drag = this.drag;
       if (drag?.state !== 'claimed' || !this.matches(nativeEvent, drag, 0)) return;
+      if (drag.track) {
+        const under = this.slot(drag, nativeEvent);
+        if (under !== drag.route.index) drag.route.select(under);
+        return this.cancel();
+      }
       const dx = drag.start.pageX - nativeEvent.pageX;
       const next = drag.route.index + Math.sign(dx);
       if (Math.abs(dx) >= Math.min(80, Math.max(44, drag.width / 5)) && next >= 0 && next < drag.route.count) {
@@ -265,6 +277,19 @@ export class Swipes {
       this.cancel();
     },
   };
+
+  // The tab under the finger, or the nearest one past either end.
+  private slot({track, route}: Drag, {pageX}: NativeTouchEvent) {
+    return track ? Math.max(0, Math.min(route.count - 1, Math.floor((pageX - track.left) / track.step))) : route.index;
+  }
+
+  // A page drag moves the selection with the page. A drag along the bar keeps it under the finger.
+  private follow(drag: Drag, event: NativeTouchEvent) {
+    const {track, route, motion} = drag;
+    if (!track) return motion?.move(drag.start.pageX - event.pageX);
+    this.hover?.(this.slot(drag, event));
+    motion?.follow(Math.max(0, Math.min((route.count - 1) * track.step, event.pageX - track.left - track.step / 2)));
+  }
 
   private matches(event: NativeTouchEvent, {start}: Drag, fingers = 1) {
     if (event.timestamp < start.timestamp) return false;

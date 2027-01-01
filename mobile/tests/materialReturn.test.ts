@@ -52,10 +52,12 @@ for (const history of [true, false]) {
     const visible = () => {
       assert.ok(!bar.hidden);
       assert.ok(Reflect.get(native(tab), 'accessibilityState').selected);
-      clipped(viewport, 91);
+
+      // History continues beneath the bar. Turn stops above it.
+      clipped(viewport, history ? 0 : 91);
       if (history) {
         assert.ok(!id('history.sample').closest('[hidden]'));
-        clipped(id('history.sample').parentElement!.parentElement!, 91);
+        clipped(id('history.sample').parentElement!.parentElement!, 0);
       }
     };
     if (history) await tap(tab);

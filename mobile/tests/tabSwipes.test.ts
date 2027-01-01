@@ -146,10 +146,9 @@ test('a drag across the ranking lock stays inside the controls', async t => {
 });
 
 for (const [width, height] of [[375, 667], [440, 956]]) {
-  test('pages and bar move one tab only on release and keep the form at ' + width, async t => {
+  test('pages move one tab, the bar moves to the tab under the finger and both keep the form at ' + width, async t => {
     Object.assign(screen, {width, height});
     const {id, tap, tab, save, history, start, swipe, text} = await game(t);
-    await swipe(id('tab.3'), 100);
     await swipe(id('option.0'), -100);
     tab(1);
     assert.equal(save.mock.callCount(), 0);
@@ -171,7 +170,7 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await swipe(id('board.red'), -100);
     tab(3);
     assert.match(text(), /Past turns/);
-    await swipe(id('tab.0'), -110);
+    await swipe(id('tab.0'), 170);
     tab(3);
     assert.equal(history.mock.callCount(), 1);
     await swipe(id('history'), 100);
@@ -179,11 +178,11 @@ for (const [width, height] of [[375, 667], [440, 956]]) {
     await swipe(id('board.red'), 100);
     tab(2);
     assert.equal(hand, id('cards.scroll'));
-    await swipe(id('tab.3'), 100);
+    await swipe(id('tab.3'), -60);
     tab(1);
     assert.equal(id('mars.scroll'), mars);
     assert.equal(Reflect.get(native(mars), 'contentOffset').y, 52);
-    await swipe(id('game.tabs'), 100);
+    await swipe(id('game.tabs'), -130);
     tab(0);
     await tap('option.0');
     await swipe(id('select.Mine'), -100);
@@ -450,15 +449,12 @@ test('a direct switch tap cancels a drag even if it reselects the same side', as
   assert.ok(selected(hand));
 });
 
-test('measured bar and page thresholds are bounded and a reused touch id cannot finish an old drag', async t => {
+test('the measured page threshold is bounded and a reused touch id cannot finish an old drag', async t => {
   const {root, id, swipe, start, tab} = await game(t);
-  await act(() => {
-    measure(root, 440, 956);
-    measure(id('game.tabs'), 200, 52);
-  });
-  await swipe(id('tab.2'), -43);
+  await act(() => measure(root, 440, 956));
+  await swipe(id('turn.scroll'), -79);
   tab(0);
-  await swipe(id('tab.2'), -44);
+  await swipe(id('turn.scroll'), -80);
   tab(1);
   await swipe(id('mars.scroll'), -79);
   tab(1);

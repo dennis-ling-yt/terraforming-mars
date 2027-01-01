@@ -5,6 +5,7 @@ import {test, type TestContext} from 'node:test';
 import React, {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import type {ActivityEntry, PlayerView, Space} from '../src/game.ts';
+import {playerColors} from '../src/design.ts';
 import {c, phoneScale} from '../src/design.ts';
 import {localDate} from '../src/localDate.ts';
 
@@ -99,7 +100,6 @@ test('History shows the pass and unsourced gains separately, then the action and
   assert.equal(rows[2].split('Results at').length, 2);
   assert.match(rows[2], /Gained 1 TR from Research Outpost.*E8/);
   assert.equal(rows[3], 'Luna' + time.format(later) + 'Gained 4 M€');
-  assert.match(text(list), /Newest actions first/);
   assert.ok(!id('history.expand'));
 });
 
@@ -153,7 +153,7 @@ test('a new effect or action in the same turn does not dismiss the reader of the
   log(t, entries);
   const {get, tap, render, id, text} = await draw(t, play(view));
   await tap('tab.3');
-  assert.match(text(), /Newest actions first.*Luna.*Played Earth Catapult.*\+4/);
+  assert.match(text(), /Luna.*Played Earth Catapult.*\+4/);
   const link = () => get('[aria-label="Earth Catapult, 16 megacredits"]');
   const trigger = link();
   await tap(trigger);
@@ -1204,6 +1204,49 @@ test('a resource from a named source keeps its own row and card link', async t =
   assert.ok(id('reader.face'));
 });
 
+for (const {text: line, unit, card, label, expected} of [
+  {text: 'Luna added 2 Animal to Fish', unit: 'Animal', card: 'Fish', label: '+2 animal', expected: '+2 to Fish'},
+  {text: 'Luna removed 1 Microbe from Tardigrades', unit: 'Microbe', card: 'Tardigrades', label: '-1 microbe', expected: '-1 from Tardigrades'},
+  {text: 'Luna removed 1 Microbe from Sol\'s Tardigrades', unit: 'Microbe', card: 'Tardigrades', label: '-1 microbe',
+    expected: '-1 from Sol\'s Tardigrades'},
+  {text: 'Luna removed a science from Olympus Conference to draw a card', unit: 'science', card: 'Olympus Conference', label: '-1 science',
+    expected: '-1 from Olympus Conference to draw a card'},
+]) {
+  test('History shortens ' + line, async t => {
+    const [before, rest] = line.split(unit);
+    const [middle, after] = rest.split(card);
+    const icon = 'res-' + unit.toLowerCase();
+    const change = {...entry(line), parts: [{text: before}, {text: unit, icon}, {text: middle}, {text: card, card}, {text: after}].filter(p => p.text)};
+    log(t, [change]);
+    const {id, tap, text, get} = await draw(t, play(game()));
+    await tap('tab.3');
+    const row = id('history.entry');
+    assert.equal(text(row).replace(/\s+/g, ' '), ('Luna' + time.format(change.timestamp) + expected).replace(/\s+/g, ' '));
+    assert.ok(row.querySelector('[aria-label="' + label + '"] [data-art="' + icon + '"]'));
+    await tap(get('[aria-label="' + card + '"]'));
+    assert.ok(id('reader.face'));
+  });
+}
+
+for (const [line, before, unit, middle, after, expected] of [
+  ['Luna stole 2 steel from Sol', 'Luna stole 2 ', 'steel', ' from ', '', /Stole 2\s+steel from Sol$/],
+  ['Luna lost 3 plants because of Sol', 'Luna lost 3 ', 'plants', ' because of ', '', /-3 because of Sol$/],
+  ['Luna removed 1 Animal from Sol\'s Birds', 'Luna removed 1 ', 'Animal', ' from ', '\'s ', /-1 from Sol's Birds$/],
+] as const) {
+  test('History marks the other player in ' + line, async t => {
+    const parts = [{text: before}, {text: unit, icon: unit === 'Animal' ? 'res-animal' : unit}, {text: middle}, {text: 'Sol', player: 'blue'},
+      ...(after ? [{text: after}, {text: 'Birds', card: 'Birds'}] : [])];
+    log(t, [{...entry(line), parts}]);
+    const {id, tap, text} = await draw(t, play(game()));
+    await tap('tab.3');
+    const row = id('history.entry');
+    assert.match(text(row), expected);
+    const dots = Array.from(row.querySelectorAll<HTMLElement>('div')).map(node => native(node).style)
+      .filter(style => style.width === 8 && style.height === 8).map(style => style.backgroundColor);
+    assert.deepEqual(dots, [playerColors.red, playerColors.blue]);
+  });
+}
+
 test('History keeps the Phobos Space Haven price below its name when the city placement is revoked', async t => {
   const view = game();
   const root = played('Phobos Space Haven');
@@ -1216,7 +1259,7 @@ test('History keeps the Phobos Space Haven price below its name when the city pl
   const action = id('history.body').lastElementChild!;
   assert.deepEqual(Array.from(action.children, child => child.textContent), ['Played Phobos Space Haven', '-25•c02']);
   assert.equal(native(action).style.gap, 2 * phoneScale(screen.width));
-  assert.equal(native(city.parentElement!).style.minHeight, 44);
+  assert.equal(native(city.parentElement!).style.minHeight, 26);
   const replaced = structuredClone(view);
   replaced.game.spaces[2].placement = {event: 'replacement'};
   await render(play(replaced));
@@ -1226,7 +1269,7 @@ test('History keeps the Phobos Space Haven price below its name when the city pl
   assert.doesNotMatch(text(id('history.entry')), /c02/);
 });
 
-test('History reserves 44 points for the ocean below a measured Aquifer project', async t => {
+test('History keeps a 44-point target for the ocean close below a measured Aquifer project', async t => {
   const view = game();
   view.game.spaces[0].tileType = 1;
   const project = entry('Luna used Aquifer standard project');
@@ -1242,8 +1285,8 @@ test('History reserves 44 points for the ocean below a measured Aquifer project'
   const target = native(ocean).style;
   const tile = ocean.parentElement!;
   assert.equal(target.minHeight, 44);
-  assert.equal(target.marginVertical ?? 0, 0);
-  assert.equal(native(tile).style.minHeight, 44);
+  assert.equal(target.minHeight + target.marginTop + target.marginBottom, 26);
+  assert.equal(native(tile).style.minHeight, 26);
   assert.equal(native(tile).style.alignItems, 'center');
   assert.equal(native(tile.parentElement!).style.gap, 2 * phoneScale(screen.width));
   assert.equal(native(get('[aria-label="paid -18 megacredits"]')).style.minHeight, 26);

@@ -4,11 +4,12 @@ import {registerHooks} from 'node:module';
 import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
-import {frames, levelTabs, pillPosition, slides, tabFrame, timing, Value} from './tabAnimation.ts';
+import {c} from '../src/design.ts';
+import {frames, levelTabs, pillPosition, slides, spring, tabFrame, Value} from './tabAnimation.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {AccessibilityInfo, View} = await import('react-native');
-Object.assign(globalThis, {animation: {Value, View, timing}});
+Object.assign(globalThis, {animation: {Value, View, spring}});
 const hooks = registerHooks({
   resolve(name, context, next) {
     if (name !== 'react-native') return next(name, context);
@@ -48,7 +49,9 @@ async function mount(t: TestContext, width = 375, room = 333) {
     onPreviewFailure: () => assert.fail(), onSubmit: () => assert.fail(), save: () => assert.fail()});
   const ui = await draw(t, page());
   const track = () => ui.id('game.tabs');
-  const resize = (width: number) => act(() => measure(track(), width, 52));
+  
+  // The bar pads the tabs by 4 on each side.
+  const resize = (tabs: number) => act(() => measure(track(), tabs + 8, 52));
   await resize(room);
   const frame = (i: number) => tabFrame(ui.id, i);
   const position = () => frame(0).position;
@@ -66,7 +69,7 @@ async function mount(t: TestContext, width = 375, room = 333) {
     assert.ok(Reflect.get(root, 'onMoveShouldSetResponderCapture')(event(distance)));
     Reflect.get(root, 'onResponderGrant')(event(distance));
     const move = (dx: number) => Reflect.get(root, 'onResponderMove')(event(dx));
-    move(distance);
+    act(() => move(distance));
     return {move, end: (dx: number) => act(() => Reflect.get(root, 'onResponderRelease')(event(dx, true))),
       cancel: () => Reflect.get(root, 'onResponderTerminate')()};
   }
@@ -81,7 +84,7 @@ for (const [width, room] of [[375, 333], [440, 374.5]]) {
     slides[0].frame(1);
     const cards = native(id('cards.scroll'));
     levelTabs(frame);
-    const touch = drag(24, id('game.tabs'));
+    const touch = drag(24);
     assert.ok(frame(2).lift < frame(4).lift && frame(4).lift < 0);
     assert.equal(frame(1).lift, 0);
     assert.equal(position(), 2 * step + 24);
@@ -168,6 +171,54 @@ test('a drag interrupts a tap and a return slide at their live frames, ignoring 
   selected(0);
   levelTabs(frame);
   assert.equal(position(), 0);
+});
+
+test('a finger sliding along the bar carries the selection to any tab and opens it on release', async t => {
+  const {id, drag, tap, position, selected, history} = await mount(t, 440, 400);
+  const bar = id('game.tabs');
+  const lit = () => [0, 1, 2, 4, 3].filter(i => id('tab.' + i).querySelector('u')?.dataset.color === c.cyan);
+  const swell = () => {
+    const {transform} = native(id('game.pill')).style as unknown as {transform: Array<{scale?: {value: Value}}>};
+    return transform.at(-1)?.scale?.value.current;
+  };
+
+  // The helper starts at 180 and moves left for a positive distance. Tabs start at 20 and are 80 wide.
+  const touch = drag(-20, bar);
+  assert.equal(position(), 200 - 20 - 40);
+  assert.deepEqual(lit(), [2]);
+  slides.forEach(slide => slide.frame(1));
+  assert.equal(swell(), 1);
+  await act(() => touch.move(-150));
+  assert.equal(position(), 270);
+  assert.deepEqual(lit(), [4]);
+  await act(() => touch.move(-300));
+  assert.equal(position(), 320);
+  assert.deepEqual(lit(), [3]);
+  selected(0);
+  assert.equal(history.mock.callCount(), 0);
+  await touch.end(-150);
+  selected(4);
+  assert.deepEqual(lit(), [4]);
+  slides.forEach(slide => slide.frame(1));
+  assert.equal(swell(), 0);
+  assert.equal(position(), 240);
+  await tap('tab.0');
+  selected(0);
+});
+
+test('an interrupted or refused slide along the bar returns to the open tab', async t => {
+  const {id, drag, position, selected, render, page} = await mount(t, 440, 400);
+  const stopped = drag(-100, id('game.tabs'));
+  await act(() => stopped.cancel());
+  slides.forEach(slide => slide.frame(1));
+  assert.equal(position(), 0);
+  await stopped.end(-100);
+  selected(0);
+  const busy = drag(-170, id('game.tabs'));
+  await render(page(true));
+  assert.equal(position(), 0);
+  await busy.end(-170);
+  selected(0);
 });
 
 test('a local switch leaves the main slide alone and a layout interruption snaps to the selected tab', async t => {

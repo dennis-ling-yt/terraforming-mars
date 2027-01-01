@@ -7,9 +7,10 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {boardKey, boardSeat, hasRequest, messageText, viewerSeat} from './game';
 import type {Card, InputResponse, PlayerView, Prompt, PublicPlayer, Units} from './game';
 import PlayForm, {activeChoice, amountOnly, questionTitle, ChosenAction, MoveActions, Payment, usePaymentOverflow, usePlacement, paymentRows} from './PlayForm';
+import {TabBar, TabFade, tabs} from './TabBar';
 import {tabGap, TabViewport} from './TabViewport.tsx';
-import {GameSwipes, keepTouch, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
-import {CardSearch, Covered, DraftedShown, preference, PublishBack, type StepBack, useStepBack} from './navigation';
+import {GameSwipes, usePressVisit, useSwipePair, useTurnPress} from './gameSwipes';
+import {CardSearch, Covered, DraftedShown, PublishBack, type StepBack, useStepBack} from './navigation';
 import {currentRankPack, validPack, hasActiveTurn, guardNextPress, type PressGuard, type TurnDraft} from './turnDraft';
 import {cardInfo} from './cards';
 import {isProjectPicker, printedTags, turnOptions} from './cardGuide';
@@ -37,7 +38,7 @@ import {GlobalTracks} from './GlobalTracks';
 import {Backdrop, Button, Control, Revision, styles} from './UI';
 import {c, display, resources, size, type, layout, phoneScale} from './design';
 import {BoardIcon} from './GameIcon';
-import {activityPlacement, openingLocked, referenceProjects, placementTarget, type PlacementLink} from './presentation';
+import {activityPlacement, openingLocked, referenceProjects, placementTarget, startingCards, type PlacementLink} from './presentation';
 import {buttonTitle, child, decide, openingBudget, withChild, lossPreview, pairedAmount, playerTargets, resourceChoice, amount} from './decisions';
 import {completeOffer, draftPrompt, isStandardPicker, signed, singleCardChoice} from './turnGuide';
 import type {Draft} from './decisions';
@@ -103,99 +104,6 @@ type Props = {
   initial?: TurnDraft;
   save: (value: TurnDraft) => void;
 };
-const tabs = [
-  [0, 'Turn', 'flash'],
-  [1, 'Mars', 'planet-outline'],
-  [2, 'Cards', 'albums-outline'],
-  [4, 'Players', 'people-outline'],
-  [3, 'History', 'time-outline'],
-] as const;
-
-function useTabMotion(index: number, step: number) {
-  const swipes = React.useContext(GameSwipes);
-  const [motion, setMotion] = useState(false);
-  React.useEffect(() => {
-    const api = RN.Animated;
-    if (!api?.View || typeof api.Value !== 'function' || typeof api.timing !== 'function' ||
-        typeof api.Value.prototype?.interpolate !== 'function') return;
-    return preference('reduceMotionChanged', AccessibilityInfo?.isReduceMotionEnabled, value => setMotion(value === false));
-  }, []);
-  const x = index * step;
-  const position = React.useMemo(() => motion && step > 0 ? new RN.Animated.Value(0) : undefined, [motion, step]);
-  const target = useRef<{position: RN.Animated.Value; x: number}>(undefined);
-  React.useLayoutEffect(() => {
-    if (!position) return;
-    let slide: RN.Animated.CompositeAnimation | undefined;
-    let drag: {from?: number; distance: number; last?: number} | undefined;
-    const settle = () => {
-      const next = RN.Animated.timing(position, {toValue: x, duration: 220, useNativeDriver: true});
-      slide = next;
-      next.start(() => {
-        if (slide === next) slide = undefined;
-      });
-    };
-    const follow = () => {
-      if (drag?.from === undefined) return;
-      const left = Math.min(drag.from, Math.max(0, x - step));
-      const right = Math.max(drag.from, Math.min((tabs.length - 1) * step, x + step));
-      const next = Math.max(left, Math.min(right, drag.from + drag.distance));
-      if (next === (drag.last ?? drag.from)) return;
-      drag.last = next;
-      position.setValue(next);
-    };
-    if (target.current?.position !== position) position.setValue(x);
-    else if (target.current.x !== x) settle();
-    target.current = {position, x};
-    if (swipes) swipes.motion = {
-      move(distance) {
-        if (drag) {
-          drag.distance = distance;
-        } else {
-          const running = slide;
-          running?.stop();
-          slide = undefined;
-          if (running && typeof position.stopAnimation === 'function') {
-            const pending = {distance};
-            drag = pending;
-
-            // A native frame can arrive after release or during a different drag.
-            position.stopAnimation(from => {
-              if (drag !== pending) return;
-              drag.from = from;
-              follow();
-            });
-            return;
-          }
-          drag = {from: x, distance};
-        }
-        follow();
-      },
-      finish(changing) {
-        if (!drag) return;
-        drag = undefined;
-        if (!changing) settle();
-      },
-      snap() {
-        if (!drag && !slide) return;
-        drag = undefined;
-        slide?.stop();
-        slide = undefined;
-        position.setValue(x);
-      },
-    };
-    return () => {
-      drag = undefined;
-      slide?.stop();
-      if (swipes) swipes.motion = undefined;
-    };
-  }, [position, x, step, swipes]);
-  const lift = React.useMemo(() => tabs.map((_, i) => position?.interpolate({
-    inputRange: [(i - 1) * step, (i - 0.25) * step, i * step, (i + 0.25) * step, (i + 1) * step],
-    outputRange: [0, -2, 0, -2, 0], extrapolate: 'clamp',
-  })), [position, step]);
-  return {position, lift};
-}
-
 function Cards({cards, title, feedback}: {cards: Card[]; title: string; feedback?: TimedFeedback}) {
   if (!cards.length) return null;
   return (
@@ -275,7 +183,7 @@ function Board({view, player, roster, active, refresh, draft, onChoose, boards, 
 }
 
 function handSize(view: PlayerView) {
-  return view.cardsInHand.length + view.preludeCardsInHand.length + (view.draftedCards?.length ?? 0);
+  return view.cardsInHand.length + startingCards(view).length + (view.draftedCards?.length ?? 0);
 }
 
 function PublicCards({view, active, clearance, refresh, back}: Pick<Browse, 'view' | 'active' | 'clearance' | 'refresh'> & {
@@ -348,7 +256,7 @@ function PlayerCards({side, setSide, browsing, back, feedback, decision, ...prop
             contentContainerStyle={{minHeight, paddingBottom: inset}} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}>
             {showHand && !finding && controls}
             <View testID="cards.body" style={s.browse} onLayout={event => setBody(event.nativeEvent.layout)}>
-              <Cards cards={view.preludeCardsInHand} title="Preludes" feedback={feedback} />
+              <Cards cards={startingCards(view)} title="Starting cards" feedback={feedback} />
               <CardList view={view} cards={view.cardsInHand} mode="hand" hand={browsing} feedback={feedback}
                 scroll={{ref, anchor, clearance: props.clearance, noticeHeight: props.noticeHeight, setSearchHeight}} draft={draft} onChoose={onChoose} />
               <Cards key={decision} cards={view.draftedCards ?? []} title="Drafted" />
@@ -1155,13 +1063,13 @@ export default function Play(props: Props) {
     setMounted([...mounted, 1]);
   }
 
-  const bottom = Math.max(useSafeAreaInsets().bottom, layout.gap);
+  const safeBottom = useSafeAreaInsets().bottom;
+
+  // Like the system bar, float partway over the home indicator's margin.
+  const bottom = Math.max(Math.min(safeBottom, 21), layout.gap);
   const [barHeight, setBarHeight] = useState(62);
   const [nextHeight, setNextHeight] = useState(minimumRowHeight);
-  const [step, setStep] = useState(0);
   const index = tabs.findIndex(([id]) => id === tab);
-  const {position, lift} = useTabMotion(index, searching ? 0 : step);
-  const TabContent = RN.Animated?.View ?? View;
   const tabClearance = bottom + barHeight + tabGap;
   const clearance = searching ? layout.gap : tabClearance;
   const [noticeHeight, setNoticeHeight] = useState(0);
@@ -1317,15 +1225,6 @@ export default function Play(props: Props) {
   const replace = replacement && cardRoute(view, replacement.from, replacement.name, turn.draft)?.route;
   const {width, fontScale} = useWindowDimensions();
 
-  const scale = phoneScale(width);
-  const tabWidth = step || (Math.min(width, layout.maxWidth) - 2 * layout.gutter) / tabs.length;
-  // Web ignores adjustsFontSizeToFit. Let the wider of Players and History size the row.
-  const [playersWidth, setPlayersWidth] = useState(0);
-  const [historyWidth, setHistoryWidth] = useState(0);
-  const labelWidth = Math.max(playersWidth, historyWidth);
-  const fit = labelWidth > tabWidth - 12 ? {transform: [{scale: (tabWidth - 12) / labelWidth}]} : undefined;
-  const caption = Math.min(size.metric * fontScale, 15, tabWidth / (5.2 * scale));
-  const tabHeight = Math.max(52, Math.round(56 * scale), 26 + 13.5 * fontScale);
   const feedback = seated && !viewed && !props.covered && !props.sheet && !replace && props.feedback &&
     props.feedback.expiresAt > Date.now() ? props.feedback : undefined;
   const turnActive = tab === 0 && !turn.plan && !props.confirmMove && !props.covered && !replace;
@@ -1395,8 +1294,11 @@ export default function Play(props: Props) {
     (Object.keys(feedback.resources).length > 0 || !!feedback.placements?.length) ?
     (compact = false) => <ResultLine compact={compact} key={[width, fontScale, compact, feedback.expiresAt, JSON.stringify(feedback.resources),
       feedback.placements?.map(link => link.event)].join('/')} view={view} feedback={feedback} /> : undefined;
+
+  // Turn docks its controls above the tabs. The browsing pages scroll beneath them.
+  const under = tab !== 0 && !stockOpen && !props.notice;
   return <StockDisclosure value={disclosure}>
-    <TabViewport clearance={clearance} finding={finding}>
+    <TabViewport clearance={clearance} finding={finding} under={under}>
       {!finding && <GameHeader onMars={showScales} onStockLayout={setStockBottom} changes={feedback && {resources: feedback.resources, expiresAt: feedback.expiresAt}} retry={retry} updating={props.refreshing && (!pulling || Platform.OS === 'ios')}
         lastStep={browsing?.lastStep} navigationKey={decision + '/' + tab} stepBack={replace ? keepBrowsing : playerBack ?? stepBack}
         view={view} busy={props.busy && !props.switching || !!props.sheet} title={props.title} onBack={props.onBack} player={view.thisPlayer} roster={roster}
@@ -1518,57 +1420,23 @@ export default function Play(props: Props) {
       </View>
       {offer && !stockOpen && <NextGame offer={offer} bottom={clearance} height={nextHeight} measure={setNextHeight} />}
       {disclosure?.open && <StockTable heading={stockColumns} view={view} top={stockBottom} clearance={clearance} close={disclosure.toggle} select={player => showBoard(player, true)} />}
+      {under && !searching && <TabFade height={clearance} />}
     </TabViewport>
-    <View ref={inert} testID="game.tabs" pointerEvents={searching ? 'none' : 'auto'} aria-hidden={searching || stockOpen}
-      style={[s.tabs, {bottom}, searching && {opacity: 0}]} onLayout={event => {
-        const {width, height} = event.nativeEvent.layout;
-        if (swipes) {
-          swipes.interrupt();
-          swipes.barWidth = width;
+    <TabBar tab={tab} bottom={bottom} height={safeBottom ? 62 : 56} visit={tabVisit} hidden={searching} inert={stockOpen} busy={!!props.busy} pending={newTurn}
+      onHeight={setBarHeight} onPress={i => {
+        if (i === 4 && !stockOpen) {
+          if (browsing) browsing.comparison = undefined;
+
+          // Returning from another tab keeps the player being viewed. A second tap opens All.
+          if (roster) setRosterSeat(null);
+          setOverviewVisit(n => n + 1);
         }
-        setStep(width / tabs.length);
-        setBarHeight(height);
-      }} onTouchStart={swipes && (event => {
-        keepTouch(event);
-        swipes.begin(event, swipes.page, swipes.barWidth);
-      })}>
-      <TabContent testID="game.pill" pointerEvents="none" aria-hidden
-        style={[s.pill, {width: tabWidth - 8, transform: [{translateX: position ?? index * tabWidth}]}]} />
-      {tabs.map(([i, name, icon], index) => {
-        const selected = !searching && tab === i;
-        const disabled = searching || (i === 3 && props.busy);
-        const color = selected ? c.cyan : c.muted;
-        const pending = i === 0 && newTurn;
-        const translateY = lift[index] ?? 0;
-        return <Control key={name} testID={`tab.${i}`} accessibilityRole="tab" visit={tabVisit}
-          accessibilityLabel={pending ? 'Your turn' : name}
-          accessibilityState={{selected}} disabled={disabled}
-          onPress={() => {
-            if (i === 4 && !stockOpen) {
-              if (browsing) browsing.comparison = undefined;
-              setRosterSeat(null);
-              setOverviewVisit(n => n + 1);
-            }
-            setTab(i);
-          }}
-          style={[s.tab, {minHeight: tabHeight}, disabled && {opacity: 0.55}]}>
-          <TabContent pointerEvents="none" style={[s.tabContent, {gap: 2, transform: [{translateY}]}]}>
-            <Ionicons name={icon} size={Math.round(24 * scale)} color={color} />
-            <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}
-              onLayout={Platform.OS === 'web' && (i === 4 || i === 3) ? event => {
-                const update = i === 4 ? setPlayersWidth : setHistoryWidth;
-                update(event.nativeEvent.layout.width);
-              } : undefined}
-              style={[{color, fontSize: caption, fontWeight: selected ? '800' : '700'}, fit]}>{name}</Text>
-            {pending && <View style={s.pending} />}
-          </TabContent>
-        </Control>;
-      })}
-    </View>
+        setTab(i);
+      }} />
 
     {/* The Web backdrop is clipped above the tabs, which cannot receive taps while inert. */}
     {Platform.OS === 'web' && disclosure?.open && <RN.Pressable testID="stock.dismissTabs" accessible={false}
-      tabIndex={-1} onPress={disclosure.toggle} style={[s.tabs, {bottom, height: barHeight, backgroundColor: 'transparent'}]} />}
+      tabIndex={-1} onPress={disclosure.toggle} style={[s.behind, {bottom, height: barHeight}]} />}
   </StockDisclosure>;
 }
 
@@ -1593,12 +1461,7 @@ const s = StyleSheet.create({
   next: {position: 'absolute', left: layout.gutter, right: layout.gutter,
     flexDirection: 'row', alignItems: 'center', gap: layout.gap},
   side: {flex: 1, alignItems: 'center', justifyContent: 'center'},
-  tabs: {position: 'absolute', left: layout.gutter, right: layout.gutter, flexDirection: 'row',
-    borderRadius: 50, backgroundColor: c.panel},
-  pill: {position: 'absolute', top: 3, bottom: 3, left: 4, borderRadius: 50, backgroundColor: c.revisionSurface},
-  tab: {flex: 1, justifyContent: 'center'},
-  tabContent: {alignItems: 'center', marginHorizontal: Platform.OS === 'web' ? -4 : 0},
-  pending: {position: 'absolute', top: 6, right: '24%', width: 8, height: 8, borderRadius: 4, backgroundColor: c.hot},
+  behind: {position: 'absolute', left: layout.gutter, right: layout.gutter},
   panel: {padding: 16, borderRadius: layout.radius, gap: 8, backgroundColor: c.panel},
   heading: type.heading,
   menuHeading: {...type.small, ...display, fontSize: size.caption},

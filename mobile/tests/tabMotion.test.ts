@@ -5,11 +5,11 @@ import {test, type TestContext} from 'node:test';
 import {act, createElement as h} from 'react';
 import {draw, measure, native, screen} from './draw.ts';
 import {c, layout} from '../src/design.ts';
-import {levelTabs, pillPosition, slides, tabFrame, timing, Value} from './tabAnimation.ts';
+import {levelTabs, pillPosition, slides, spring, tabFrame, Value} from './tabAnimation.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {AccessibilityInfo, Keyboard, Platform, StyleSheet, View} = await import('react-native');
-const animated = {Value, View, timing};
+const animated = {Value, View, spring};
 const device = {pressed: '', animation: (_api?: Partial<typeof animated>) => {}};
 Object.assign(globalThis, {device});
 const hooks = registerHooks({
@@ -77,18 +77,21 @@ async function mount(t: TestContext) {
   const ui = await draw(t, play());
   const {id} = ui;
   const bar = () => id('game.tabs');
-  const resize = (width: number, height = 52) => act(() => measure(bar(), width, height));
+  
+  // The bar pads the tabs by 4 on each side.
+  const resize = (tabs: number, height = 52) => act(() => measure(bar(), tabs + 8, height));
   const frame = (i: number) => tabFrame(id, i);
   const position = () => frame(0).position;
   const selected = (index: number) => {
     const routes = [0, 1, 2, 4, 3];
     assert.deepEqual(Array.from(bar().children, node => node.getAttribute('data-id')), ['game.pill', ...routes.map(i => 'tab.' + i)]);
     assert.ok(!bar().querySelector('[data-glass]'));
-    assert.equal(native(bar()).style.backgroundColor, c.panel);
+    assert.equal(native(bar()).style.backgroundColor, c.glass);
     assert.ok(native(bar()).style.borderRadius >= 40);
     const pill = native(id('game.pill'));
     assert.equal(Reflect.get(pill, 'pointerEvents'), 'none');
-    assert.equal(pill.style.backgroundColor, c.revisionSurface);
+    assert.equal(pill.style.backgroundColor, c.lens);
+    assert.deepEqual([pill.style.top, pill.style.bottom, pill.style.left], [4, 4, 4]);
     assert.ok(pill.style.borderRadius >= 40);
     for (const i of routes) {
       const button = id('tab.' + i);
@@ -101,7 +104,7 @@ async function mount(t: TestContext) {
       const color = i === index ? c.cyan : c.muted;
       assert.equal(native(label).style.color, color);
       assert.equal(button.querySelector('u')?.dataset.color, color);
-      assert.equal(native(label).style.fontWeight, i === index ? '800' : '700');
+      assert.equal(native(label).style.fontWeight, '600');
       for (const element of [button, button.firstElementChild!, label]) {
         const style = native(element).style;
         assert.equal(style.backgroundColor ?? 'transparent', 'transparent');
@@ -147,7 +150,7 @@ for (const [width, fontScale, room] of [[375, 1, 333], [440, 1, 398], [375, 1.8,
     first.frame(0.45);
     const midway = position();
     const pill = native(id('game.pill')).style;
-    assert.equal(pill.width + 2 * pill.left, room / 5);
+    assert.equal(pill.width, room / 5);
     assert.equal(pillPosition(id), midway);
     assert.ok(frame(2).lift < frame(1).lift);
     assert.ok(midway !== undefined && midway > room / 5 && midway < first.to);
@@ -195,7 +198,7 @@ test('resting captions center in the 440 pill on mount and return to Turn', asyn
     levelTabs(frame);
     const bottoms = [2734, 2740, 2741, 2741].map((row, i) => {
       const tab = native(id('tab.' + i)).style;
-      assert.equal(tab.minHeight, 56);
+      assert.equal(tab.minHeight, 62);
       assert.equal(tab.justifyContent, 'center');
       assert.equal((tab.paddingTop ?? 0), (tab.paddingBottom ?? 0));
       assert.ok(native(id('tab.' + i).firstElementChild!).style.gap <= 3);
@@ -224,20 +227,21 @@ test('oversized Web captions fit together inside the pill and recover after shri
   const label = (index: number) => id('tab.' + index).querySelector('span')!;
   await act(() => {measure(label(3), 70, 24); measure(label(4), 69, 24);});
   for (const i of [0, 1, 2, 4, 3]) {
-    assert.deepEqual(native(label(i)).style.transform, [{scale: 56 / 70}]);
+    assert.deepEqual(native(label(i)).style.transform, [{scale: 52 / 70}]);
   }
   await act(() => {measure(label(3), 41, 15); measure(label(4), 40, 15);});
   assert.equal(native(label(3)).style.transform, undefined);
 });
 
-test('solid tabs animate independently of transparency and contrast preferences', async t => {
+test('Reduce Transparency makes the bar solid without interrupting its animation', async t => {
   const pending = Promise.withResolvers<boolean>();
-  Object.assign(AccessibilityInfo, {isDarkerSystemColorsEnabled: () => pending.promise});
-  const {resize, tap, selected, position} = await mount(t);
+  Object.assign(AccessibilityInfo, {isReduceTransparencyEnabled: () => pending.promise});
+  const {resize, tap, selected, position, bar} = await mount(t);
   await resize(333);
   await tap('tab.3');
   selected(3);
   await act(() => pending.resolve(true));
+  assert.equal(native(bar()).style.backgroundColor, c.panel);
   slides[0].frame(1);
   assert.equal(position(), 333 * 4 / 5);
 });
@@ -279,7 +283,7 @@ test('pending motion preference and a late read cannot override a live reduction
   assert.equal(position(), 136);
 });
 
-for (const missing of ['Animated', 'View', 'Value', 'timing', 'interpolate', 'motion reader', 'listener', 'rejected read', 'reduced']) {
+for (const missing of ['Animated', 'View', 'Value', 'spring', 'interpolate', 'motion reader', 'listener', 'rejected read', 'reduced']) {
   test('selection snaps to Cards with motion unavailable, ' + missing, async t => {
     if (missing === 'Animated') device.animation();
     else if (missing === 'interpolate') {
@@ -351,7 +355,7 @@ for (const width of [375, 440]) {
         assert.equal(native(tab).style.outlineWidth, 2);
         await act(() => Reflect.get(native(tab), 'onBlur')());
         const cap = Reflect.get(native(caption), 'allowFontScaling') === false ? 1 : Reflect.get(native(caption), 'maxFontSizeMultiplier') ?? Infinity;
-        assert.equal(native(caption).style.fontSize * Math.min(fontScale, cap), Math.min(14 * fontScale, 15) * (width / 440));
+        assert.equal(native(caption).style.fontSize * Math.min(fontScale, cap), Math.min(13 * fontScale, 15) * (width / 440));
         assert.ok(native(tab).style.minHeight >= (fontScale === 2.643 ? 61.5 : 52));
       }
     }

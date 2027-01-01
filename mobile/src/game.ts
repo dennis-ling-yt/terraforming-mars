@@ -109,6 +109,12 @@ export function namedPlayerByColor(view: PlayerView, color?: string) {
   return typeof player?.name === 'string' && player.name.trim() ? player : undefined;
 }
 
+// Matches the numbers in the header, which follow turn order and change each generation.
+export function turnNumber(view: PlayerView, color?: string) {
+  const player = namedPlayerByColor(view, color);
+  return player ? view.players.indexOf(player) + 1 : 0;
+}
+
 export function playerLabel(roster: Roster, color: string) {
   const player = playerByColor(roster.players, color);
   if (!player?.name?.trim()) return color;
@@ -283,7 +289,8 @@ export type Game = {
   deckSize: number;
   discardPileSize: number;
 };
-export type ActivityPart = {text:string; card?:string; icon?:string};
+// `player` is the color of a player named after the start of the line.
+export type ActivityPart = {text:string; card?:string; icon?:string; player?:string};
 export type ActionEffect =
   | {kind: 'payment'; player: string; unit: keyof Payment | 'energy'; amount: number}
   | {kind: 'stock' | 'production'; player: string; unit: keyof Units; amount: number}

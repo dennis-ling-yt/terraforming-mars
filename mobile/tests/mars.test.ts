@@ -137,7 +137,7 @@ for (const width of [375, 440]) {
     assert.ok(board === id('map.board') && panel === id('tracks') && list === id('mars.scroll'));
     assert.equal(list.scrollTop, 64);
     assert.match(text(list), /Milestones.*Awards/);
-    assert.equal(listeners.size, 0);
+    assert.deepEqual([...listeners.keys()], ['reduceTransparencyChanged']);
   });
 }
 

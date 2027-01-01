@@ -6,6 +6,7 @@ import {before, waiting} from './nextGameApp.ts';
 import type {PlayerView} from '../src/game.ts';
 
 const {AccessibilityInfo} = await import('react-native');
+const {playerColor} = await import('../src/design.ts');
 const {default: PlaySession} = await import('../src/PlaySession.tsx');
 
 function play(view: PlayerView, save = () => {}, service = 'local', refreshing = false) {
@@ -118,10 +119,13 @@ for (const width of [375, 440]) {
     Object.assign(view.game.spaces[36], {tileType: 2, a9: 'E8', color: 'blue'});
     const {tap, get, id, text, render} = await draw(t, play(view));
     await tap('tab.1');
-    assert.match(id('map.36').getAttribute('aria-label')!, /Seat 4/);
-    assert.match(text(id('map.36')), /4/);
+    assert.equal(id('map.36').getAttribute('aria-label'), 'E8 · City · luna');
+    assert.equal(text(id('map.36')), '2');
     await tap('map.36');
-    assert.match(text(get('aside')), /luna · Seat 4/);
+    assert.match(text(get('aside')), /luna/);
+    assert.doesNotMatch(text(get('aside')), /Seat/);
+    const name = Array.from(get('aside').querySelectorAll('span')).find(node => node.textContent === 'luna')!;
+    assert.equal(native(name.previousElementSibling!).style.backgroundColor, playerColor('blue'));
     const players = [...view.players, {...view.players[1], name: 'terra'}];
     const [sol, luna] = view.players;
     const unnamed = {...luna};
@@ -133,11 +137,17 @@ for (const width of [375, 440]) {
         assert.match(label, /blue/);
         assert.doesNotMatch(label, /luna|terra|undefined|Seat |\byou\b/i);
       }
-      assert.doesNotMatch(text(id('map.36')), /4/);
+      assert.equal(text(id('map.36')), '');
     }
     await render(play(view));
-    assert.match(text(get('aside')), /luna · Seat 4/);
-    assert.match(id('map.36').getAttribute('aria-label')!, /Seat 4.*luna/);
+    assert.match(text(get('aside')), /luna/);
+    assert.doesNotMatch(text(get('aside')), /Seat/);
+    assert.match(id('map.36').getAttribute('aria-label')!, /luna/);
+    for (const [i, players] of [[sol, luna], [luna, sol]].entries()) {
+      await render(play({...view, players}));
+      assert.equal(text(id('map.36')), String(2 - i));
+      assert.equal(text(id('order.ring.blue')), text(id('map.36')));
+    }
   });
 
   test('opening deal tracks validity independently from ID rotation at ' + width, async t => {
@@ -276,7 +286,7 @@ for (const width of [375, 440]) {
       const owner = rival === luna ? 'luna' : 'blue';
       await render(play({...view, players: [sol, rival]}));
       const cell = get('[data-id="mars.scroll"] [data-id="map.35"]');
-      assert.equal(cell.getAttribute('aria-label'), (rival === luna ? 'Seat 4, ' : '') + 'E7 · City · ' + owner);
+      assert.equal(cell.getAttribute('aria-label'), 'E7 · City · ' + owner);
       assert.match(text(id('mars.scroll')), new RegExp(owner + '5.*You2'));
       assert.ok(id('goal.Banker').getAttribute('aria-label')!.includes(owner + ' · 5'));
       await tap('tab.0');

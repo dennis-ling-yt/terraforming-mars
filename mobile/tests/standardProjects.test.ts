@@ -8,7 +8,7 @@ import type {TurnDraft} from '../src/turnDraft.ts';
 
 const {AccessibilityInfo, Platform, StyleSheet} = await import('react-native');
 const listeners = new Map<string, Set<(value: boolean) => void>>();
-const readSetting = test.mock.fn(async () => false);
+const readSetting = async () => false;
 Object.assign(Platform, {Version: '26.0'});
 Object.assign(StyleSheet, {flatten: (style: object) => Object.assign({}, ...[style].flat())});
 Object.assign(AccessibilityInfo, {
@@ -199,13 +199,12 @@ test('the opening covers the safe area while floating tabs clear the last card a
   assert.equal(native(bar).style.left, layout.gutter);
   assert.equal(native(bar).style.right, layout.gutter);
   assert.equal(native(bar).style.bottom, 20);
-  const floating = () => {
-    assert.equal(native(bar).style.backgroundColor, c.panel);
+  const floating = (color = c.glass) => {
+    assert.equal(native(bar).style.backgroundColor, color);
     assert.ok(!get('[data-glass]'));
     assert.equal(bar.querySelectorAll('[data-role="tab"]').length, 5);
   };
   floating();
-  assert.equal(readSetting.mock.callCount(), 0);
   assert.notEqual(native(bar).style.overflow, 'hidden');
   await act(() => measure(bar, 343, 89));
   assert.ok(native(panel).style.paddingBottom >= 109);
@@ -216,7 +215,7 @@ test('the opening covers the safe area while floating tabs clear the last card a
   floating();
   for (const key of ['reduceTransparencyChanged', 'darkerSystemColorsChanged']) {
     await act(() => listeners.get(key)?.forEach(fn => fn(true)));
-    floating();
+    floating(key === 'reduceTransparencyChanged' ? c.panel : c.glass);
     await act(() => listeners.get(key)?.forEach(fn => fn(false)));
     floating();
   }
