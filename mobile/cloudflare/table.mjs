@@ -5,7 +5,7 @@ import {seatOrder} from '../server/turns.mjs';
 import {colors, fullName} from '../src/game.ts';
 import {check, requireRanking, respond} from './protocol.mjs';
 import {reconcile} from './alerts.mjs';
-import {alarmFailure, checkProgress, computerPaused, prepareFailed} from './monitor.mjs';
+import {alarmFailure, checkProgress, computerPaused, prepareFailed, recordFailed} from './monitor.mjs';
 
 const rules = () => require('./rules.mjs');
 
@@ -106,6 +106,7 @@ export function publicView(view, log, table, state, pending) {
       else player.timeTaken = {total: elapsedMs, since: startedAt};
     }
   }
+  if (ended && table.phase === 'end') rest.copy = true;
 
   // A view keeps its version while nothing happens, so it holds times and never a running clock.
   // The engine writes the last line of its log when the game ends.
@@ -356,6 +357,7 @@ export class Table extends DurableObject {
     if (state) {
       const text = JSON.stringify(state);
       this.sql.exec('INSERT OR REPLACE INTO game VALUES (1,?,?)', text, meta);
+      if (!rules().saveRecord(this.ctx.storage, state)) recordFailed(table.id);
 
       // The phones that this move wakes can use what proved it. As ever, current() decides.
       this.kept = {text, proof};
@@ -510,6 +512,10 @@ export class Table extends DurableObject {
         return status === 200 ? {view: data} : {};
       }
       check(seat.joined, 'Accept the invitation first.', 403);
+      if (path === '/record') {
+        check(table.phase === 'end' && this.parsed().saved.phase === 'end', 'Finish the game before copying it.', 409);
+        return {text: rules().copyGame(this.ctx.storage, this.state(table), table.stackRanking)};
+      }
       if (path === '/changes') {
         if (body.view === true && (!table.stackRanking || body.supportsStackRanking === true)) {
           try {

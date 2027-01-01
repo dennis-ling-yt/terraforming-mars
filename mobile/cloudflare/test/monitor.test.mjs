@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {alarmFailure, checkProgress, deliveryFailure, tableFailure} from '../monitor.mjs';
+import {alarmFailure, checkProgress, deliveryFailure, recordFailed, tableFailure} from '../monitor.mjs';
 
 const id = '7e7331ab-a7f5-4c27-93b5-99bd85a2d544';
 function capture(t) {
@@ -49,4 +49,10 @@ test('notification failures distinguish retries, exhausted attempts, removals an
 test('a broken diagnostic sink cannot change the delivery workflow', t => {
   t.mock.method(console, 'warn', () => { throw Error('unavailable'); });
   assert.doesNotThrow(() => deliveryFailure(id, 'turn', 'retry', 1, 8));
+});
+
+test('a failed game record reports only the table ID', t => {
+  const log = capture(t);
+  recordFailed(id);
+  assert.deepEqual(log, [{service: 'mars-table', event: 'record_failed', game: id}]);
 });

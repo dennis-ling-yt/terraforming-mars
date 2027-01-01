@@ -386,7 +386,8 @@ export class Directory extends DurableObject {
       await Promise.all(tables.map(async ({game}) => unwrap(await this.table(game).seat('/summary', name, profile, {}))));
       return {};
     }
-    check(['/join', '/mute', '/view', '/preview', '/move', '/retry-computer', '/activity'].includes(path), 'Unknown route.', 404);
+    check(['/join', '/mute', '/view', '/preview', '/move', '/retry-computer', '/activity', '/record'].includes(path),
+      'Unknown route.', 404);
     check(member(this.sql, name, body.id), 'Table unavailable.', 404);
     let result;
     try {

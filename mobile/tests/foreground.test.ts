@@ -19,6 +19,9 @@ const ui = {
   play: {} as React.ComponentProps<typeof import('../src/Play').default>,
   mount: {},
   useRef: React.useRef,
+  use: React.use,
+  LoadGame: {} as typeof import('../src/navigation').LoadGame,
+  loadGame: undefined as ((signal: AbortSignal) => Promise<string>) | undefined,
   tools: new Map<string, () => void>(),
   removeDevice: () => {},
   fonts: true,
@@ -77,7 +80,7 @@ const mocks: Record<string, string> = {
     export const UnderStock = p => p.children;
     export class StockState {subscribe = () => () => undefined; set() {}}
   `,
-  './Play': 'export default function Play(p) { ui.play = p; ui.mount = ui.useRef({}).current; return p.notice; }',
+  './Play': 'export default function Play(p) { ui.play = p; ui.loadGame = ui.use(ui.LoadGame); ui.mount = ui.useRef({}).current; return p.notice; }',
   './LobbyView': 'export const CopyButton = () => null, Lobby = p => { ui.lobby = p; return null; }',
 };
 const hooks = registerHooks({
@@ -94,6 +97,7 @@ const hooks = registerHooks({
   },
 });
 const {default: App} = await import('../src/App.tsx');
+ui.LoadGame = (await import('../src/navigation.ts')).LoadGame;
 test.after(() => hooks.deregister());
 
 const games = ['one', 'two'].map(id => ({id, joined: true, title: id, names: []}));
@@ -173,6 +177,32 @@ test('a burst catches up from the applied view and stops on the final board', as
   await respond('/view', {...view('end'), game: {phase: 'end'}, waitingFor: undefined});
   assert.equal(ui.play.view.game.phase, 'end');
   assert.equal(calls.length, 0);
+});
+
+test('a finished game loads its own record, and an ended session asks for a new sign-in', async t => {
+  const {open, respond, run, take} = await render(t);
+  await open(1);
+  await respond('/changes', {changed: true});
+  await respond('/view', {...view('end'), game: {phase: 'end'}, waitingFor: undefined, copy: true});
+  const {signal} = new AbortController();
+  const load = () => {
+    const answer = ui.loadGame!(signal);
+    answer.catch(() => {});
+    return answer;
+  };
+  const first = load();
+  const call = take('/record');
+  assert.deepEqual(call.body, {id: 'two'});
+  call.reply({text: 'whole game'});
+  assert.equal(await first, 'whole game');
+  const failed = load();
+  await respond('/record', {}, 503);
+  await assert.rejects(failed);
+  assert.doesNotMatch(window.document.body.textContent, /Welcome back/);
+  const last = load();
+  await run(() => take('/record').reply({}, 401));
+  await assert.rejects(last);
+  assert.match(window.document.body.textContent, /Welcome back/);
 });
 
 test('a check that finds the same game renders nothing and keeps its moves', async t => {

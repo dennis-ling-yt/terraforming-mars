@@ -39,6 +39,10 @@ export function prepareFailed(id) {
   report('prepare_failed', id);
 }
 
+export function recordFailed(id) {
+  report('record_failed', id);
+}
+
 export function computerPaused(id, prompt, version) {
   report('computer_turn_paused', id, {prompt, version});
 }
