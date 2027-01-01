@@ -573,6 +573,7 @@ test('Web stock confines keyboard access to the table and header until Escape or
   assert.ok(!id('game.tabs').contains(dismiss));
   await tap(dismiss);
   assert.ok(!id('stock.table') && get('[aria-label="Back to Players"]'));
+  await tap('tab.3');
   await tap('tab.4');
   assert.ok(!get('[aria-label="Back to Players"]'));
   assert.ok(Reflect.get(native(id('players.all')), 'accessibilityState').selected);
