@@ -865,7 +865,7 @@ const Turn = React.memo(function Turn({resultLine, clearance, view, handByType, 
   const body = (
     <>
       {menu && <View ref={area} testID="recap.area" collapsable={false} pointerEvents="none" onLayout={checkRoom}
-        style={[StyleSheet.absoluteFill, {bottom: clearance}]} />}
+        style={[StyleSheet.absoluteFill, {bottom: clearance + footer + (overlay ? noticeHeight : 0)}]} />}
       <HeaderBack step={back} />
       {chosen && !finding && <View style={[s.pinned, choosingSpace && {borderBottomWidth: 0}]}>
         <ChosenAction pickerHeading={pickerHeading} option={chosen} view={view} disabled={busy} label={cancel.label} onChange={cancel.back} onTitle={onTitle} />

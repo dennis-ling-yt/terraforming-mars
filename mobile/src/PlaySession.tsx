@@ -25,30 +25,29 @@ function useRecap(view: PlayerView, decision: string, locate: (target: Placement
   const valid = Number.isSafeInteger(current) && current > 0;
   const key = turnWindow?.boundary ?? turnWindow?.scope;
   const rows = React.useMemo(() => opponents(view), [view]);
-  const last = rows.at(-1);
 
-  // Each Recap has its own boundary. An earlier service gives none, so there the lines tell one Recap from the next.
-  // A pending play can gain public effects without adding another opponent row.
-  const marker = turnWindow?.boundary ?? JSON.stringify([key, last?.generation, last?.ordinal, last?.timestamp,
-    rows.filter(e => e.history?.effects).length]);
+  // Each Recap has its own boundary, except before the player has ended a turn. There the first line,
+  // which stays while others are added, tells one Recap from the next.
+  const [first] = rows;
+  const marker = turnWindow?.boundary ?? JSON.stringify([key, first?.generation, first?.ordinal, first?.timestamp]);
   const waiting = !view.waitingFor;
   const [prior, remember] = useState({generation: valid ? current : 0, key, waiting, reset: 0});
-  const known = (value?: string | null) => value === 'full:' + marker || value === 'hidden:' + marker ? value : undefined;
 
   // What the player changed about this Recap: opened in full on a turn, or hidden while waiting. Neither affects the other.
-  const [choice, choose] = useState(() => key ? known(preference?.(identity)) : undefined);
+  const [choice, choose] = useState(() => key ? preference?.(identity) : undefined);
+  const chosen = (value: string) => choice === value + marker;
   const generation = valid ? current : prior.generation;
   const reset = key !== prior.key || generation < prior.generation;
   if (reset || generation !== prior.generation || waiting !== prior.waiting) {
     remember({generation, key, waiting, reset: prior.reset + Number(reset)});
-    if (reset || (!waiting && !known(choice))) choose(undefined);
+    if (reset) choose(undefined);
   }
 
   // Recap starts short above the turn buttons, and in full while waiting, where nothing else has to stay in view.
   // A choice that opens by itself, such as research, comes first. Its Recap starts folded.
   const asked = !waiting && !turnOptions(view)?.length;
   const [unfolded, unfold] = useState<string>();
-  const full = asked ? unfolded === decision : waiting ? !choice?.startsWith('hidden:') : !!choice?.startsWith('full:');
+  const full = asked ? unfolded === decision : waiting ? !chosen('hidden:') : chosen('full:');
   const toggle = useLatest(() => {
     if (asked) return unfold(full ? undefined : decision);
     const next = full !== waiting ? '' : (waiting ? 'hidden:' : 'full:') + marker;

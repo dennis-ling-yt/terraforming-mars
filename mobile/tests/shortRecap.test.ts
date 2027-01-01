@@ -313,3 +313,83 @@ test('a changed room behind another tab is measured on the return', async t => {
   await tap('tab.0');
   assert.equal(shown().length, 1);
 });
+
+test('a notice above the tab bar leaves less room for Recap', async t => {
+  const layout = (height: number) => ({nativeEvent: {layout: {width: 375, height}}});
+  const {id, render, shown} = await show(t, page(view(19)));
+  const notice = h('span', {}, 'Your last move is saved.');
+  await render(page(view(19), {notice}));
+  await act(() => native(id('turn.actions')).onLayout(layout(100)));
+  assert.equal(shown().length, 1);
+  await render(page(view(19)));
+  await act(() => native(id('turn.actions')).onLayout(layout(0)));
+  assert.equal(shown().length, 3);
+
+  // While updates are late, an iPhone keeps the notice over the end of the page.
+  await render(page(view(19), {notice, delayed: true}));
+  const over = id('turn.scroll').parentElement!.parentElement!.lastElementChild!;
+  assert.match(over.textContent!, /last move/);
+  await act(() => native(over).onLayout(layout(100)));
+  assert.equal(shown().length, 1);
+  await render(page(view(19)));
+  assert.equal(shown().length, 3);
+});
+
+test('a card that is being read stays open when its action loses its room', async t => {
+  const long = view(19);
+  long.turnWindow!.entries[32] = {...long.turnWindow!.entries[32], text: 'Luna played Birds', kind: 'card',
+    parts: [{text: 'Luna played '}, {text: 'Birds', card: 'Birds'}]} as TurnEntry;
+  const {id, get, tap, shown} = await show(t, page(long));
+  const card = get('[data-id="recap.panel"] [aria-label^="Birds"]');
+  await tap(card);
+  assert.ok(id('reader.face'));
+  recapLayout.room -= 100;
+  await act(() => measure(id('recap.area'), 375, recapLayout.room));
+  assert.equal(shown().length, 1);
+  assert.ok(card.closest('[hidden]') && id('reader.face'));
+});
+
+test('a press that was on its way to a card opens nothing once the card is out of sight', async t => {
+  const long = view(19);
+  long.turnWindow!.entries[0] = {...long.turnWindow!.entries[0], text: 'Luna played Birds', kind: 'card',
+    parts: [{text: 'Luna played '}, {text: 'Birds', card: 'Birds'}]} as TurnEntry;
+  const {id, get, tap} = await show(t, page(long));
+  await tap('recap.more');
+  const card = get('[data-id="recap.panel"] [aria-label^="Birds"]');
+  assert.ok(!card.closest('[hidden]'));
+  await tap('recap.toggle');
+  assert.ok(card.closest('[hidden]'));
+  await tap(card);
+  assert.ok(!id('reader.face'));
+  await tap('recap.more');
+  await tap(card);
+  assert.ok(id('reader.face'));
+});
+
+// The first turn of a game has no boundary yet, and an old save can have none for longer.
+for (const scope of ['start', 'history'] as const) {
+  test('without a boundary the same Recap keeps the choice and another one starts anew, scope ' + scope, async t => {
+    let saved: string | undefined;
+    const recapPreference = (_: string, value?: string) => saved = value ?? saved;
+    const at = (count: number, own?: number) => {
+      const next = view(count, {requestId: count + ':' + own});
+      const window = next.turnWindow!;
+      Object.assign(window, {scope, boundary: undefined});
+      if (own !== undefined) window.entries.splice(own, 0, {timestamp: 1, generation: 2, private: false, actor: 'red', ordinal: 0, text: 'Sol passed', kind: 'pass'} as TurnEntry);
+      return page(next, {recapPreference});
+    };
+    const {tap, render, expanded} = await show(t, at(19));
+    await tap('recap.more');
+    await render(at(21));
+    assert.ok(expanded());
+    await render(null);
+    await render(at(21));
+    assert.ok(expanded());
+    if (scope === 'start') return;
+    await render(at(40, 42));
+    assert.ok(!expanded());
+    await render(null);
+    await render(at(40, 42));
+    assert.ok(!expanded());
+  });
+}

@@ -7,6 +7,7 @@ import {addressed} from './computers.ts';
 import {actorLine, newestFirst, verifiedParts} from './activityGroups';
 import {NamedPlayer} from './NamedPlayer';
 import {ActionResults, describedAction, Tile} from './ActionResults';
+import {Covered, Fold} from './cover';
 import {guardNextPress} from './turnDraft';
 import {Control} from './UI';
 import {focusOn} from './FilterSheet';
@@ -224,8 +225,8 @@ export default function TurnRecap({view, full, toggle, locate, hidden, room, tig
         {!!generation && <Text style={type.small}>{generation}</Text>}
         {turnWindow.incomplete && <Text style={[type.small, {color: c.warning, marginBottom: 6}]}>Some earlier actions are missing from History</Text>}
       </View>}
-      {actions.map(action => <View key={lines[action.from].generation + ':' + lines[action.from].ordinal} testID="recap.action" collapsable={false}
-        style={shown && !shown.has(action) && {display: 'none'}}>
+      {actions.map(action => <ActionLines key={lines[action.from].generation + ':' + lines[action.from].ordinal}
+        measuring={mode === 'short' && !fit} hidden={!!shown && !shown.has(action)}>
         {lines.slice(action.from, action.to).map((entry, j) => {
           const i = action.from + j;
           const actor = entry.actor;
@@ -235,11 +236,20 @@ export default function TurnRecap({view, full, toggle, locate, hidden, room, tig
             viewer={entry.change?.from === color && self ? self.name : undefined}
             first={first} ruled={first && i > 0} last={i === lines.length - 1} names={labels} spaces={spaces} locate={locate} tiles={links(entry)} />;
         })}
-      </View>)}
+      </ActionLines>)}
     </View>}
     {mode === 'short' && line('recap.more', hiding ? 'Show ' + hiding + ' more' : 'Show more',
       hiding ? 'Show ' + counted(hiding, !count).replace(' ', ' more ') : 'Show more')}
     {mode === 'full' && !!view.waitingFor && line('recap.fold', less, ofRecap(less) + counted(total, !count))}
+  </View>;
+}
+
+/* The lines of one action. Out of sight, also before they are measured, they open nothing. */
+function ActionLines({hidden, measuring, children}: {hidden: boolean; measuring: boolean; children: React.ReactNode}) {
+  const [fold] = useState(() => new Fold());
+  React.useLayoutEffect(() => fold.set(hidden || measuring));
+  return <View testID="recap.action" collapsable={false} style={hidden && {display: 'none'}}>
+    <Covered value={false} by={fold}>{children}</Covered>
   </View>;
 }
 

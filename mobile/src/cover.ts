@@ -43,6 +43,11 @@ export class Cover {
   };
 }
 
+// Covers a part that folds away. Presses there open nothing, and what is already open from it stays.
+export class Fold extends Cover {
+  protected override notify() {}
+}
+
 const Drawn = React.createContext(false);
 export const CurrentCover = React.createContext<Cover | undefined>(undefined);
 
