@@ -19,8 +19,16 @@ function inGroup(row: Item, group: CardGroup) {
   return true;
 }
 
-// Each count applies the other controls, never its own. Match cards, not
-// symbols — Research has two Science tags and still counts once.
+// Match cards, not symbols — Research has two Science tags and still counts once.
+function countTags(rows: Array<Item>) {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    for (const tag of new Set(row.tags ?? row.info.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  return counts;
+}
+
+// Each count applies the other controls, never its own.
 export function filterCards<T extends Item>(items: T[], filters: Filters, eligible: boolean) {
   const {group, tags, order} = filters;
   const query = filters.query.trim().toLowerCase();
@@ -36,13 +44,11 @@ export function filterCards<T extends Item>(items: T[], filters: Filters, eligib
   let counts: Map<string, number> | undefined;
   return {
     get counts() {
-      if (counts) return counts;
-      counts = new Map<string, number>();
-      for (const row of named) {
-        if (!inGroup(row, group)) continue;
-        for (const tag of new Set(row.tags ?? row.info.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      }
-      return counts;
+      return counts ??= countTags(named.filter(row => inGroup(row, group)));
+    },
+    // The same counts without any filter.
+    get printed() {
+      return countTags(items);
     },
     visible, hidden: ordered.filter(row => !matching.has(row)), byGroup, paused, sort, filtered: !!query || !!tags.length || group !== 'all',
   };

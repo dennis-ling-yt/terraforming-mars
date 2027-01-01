@@ -329,7 +329,7 @@ test('opening cards start expanded, stay separate when sorted and collapse per p
   assert.equal(text(luna('board.opening')), 'Inventrix · 2 PreludesHide cards');
   const opening = ['Inventrix', 'Donation', 'Supply Drop'];
   function checkOrder() {
-    const played = luna('board.tags');
+    const played = luna('filters.tagRow');
     assert.match(text(played), /Played · 1/);
     for (const name of opening) {
       assert.ok(luna('details.' + name).compareDocumentPosition(played) & window.Node.DOCUMENT_POSITION_FOLLOWING);

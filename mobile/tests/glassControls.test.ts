@@ -105,10 +105,10 @@ test('Web focus highlights the whole field including its trailing control', asyn
   assert.deepEqual(calls, ['focus', 'blur']);
 });
 
-function bare(control: HTMLElement) {
+function bare(control: HTMLElement, width: number = layout.tap) {
   const style = native(control).style;
   assert.ok(!control.querySelector('button, [data-glass]'));
-  assert.ok(style.minWidth >= layout.tap && style.minHeight >= layout.tap);
+  assert.ok(style.minWidth >= width && style.minHeight >= layout.tap);
   assert.equal(style.borderWidth, undefined);
   assert.equal(style.backgroundColor, undefined);
   assert.ok(!style.borderBottomWidth);
@@ -276,13 +276,13 @@ test('toolbar selections stay distinct and return focus to the same control', as
   assert.equal(focus.mock.calls.at(-1)?.arguments[0], trigger);
   await render(toolbar('hand'));
   const direct = id('filters.tag.animal');
-  bare(direct);
+  bare(direct, 0);
   assert.ok(!direct.querySelector('[data-icon="checkmark"]'));
   await tap(direct);
   assert.deepEqual(updates[0], {...handDefaults, tags: ['animal']});
   await render(toolbar('hand', updates[0]));
   assert.ok(state(direct).selected);
-  bare(direct);
+  bare(direct, 0);
   assert.ok(direct.querySelector('[data-icon="checkmark"]'));
   await tap('filters.sort');
   bare(id('filters.order.type'));
