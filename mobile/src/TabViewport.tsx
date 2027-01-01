@@ -15,14 +15,17 @@ export function TabScroll({ref, ...props}: Omit<React.ComponentProps<typeof Scro
   const list = ref ?? own;
   const lists = React.useContext(TabLists);
   const cover = React.useContext(CurrentCover);
+
+  // A list that cannot be scrolled stands behind something else.
+  const held = props.scrollEnabled === false;
   React.useLayoutEffect(() => {
-    if (!lists) return;
+    if (!lists || held) return;
     const toTop = () => {
       if (!cover?.covered) list.current?.scrollTo?.({y: 0, animated: false});
     };
     lists.add(toTop);
     return () => {lists.delete(toTop);};
-  }, [lists, cover, list]);
+  }, [lists, cover, list, held]);
   return <ScrollView {...props} ref={list} />;
 }
 

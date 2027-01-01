@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
-import {createElement as h} from 'react';
-import {draw, native, screen} from './draw.ts';
+import {act, createElement as h} from 'react';
+import {draw, measure, native, screen} from './draw.ts';
 import {defaults, filterCards} from '../src/filterCards.ts';
 import {contentWidth} from '../src/presentation.ts';
 
@@ -28,21 +28,24 @@ function row(count: number, props: Partial<Props> = {}, cards = 1) {
 }
 
 /* Where each tag stands, wrapped as the phone does, and what is left of the last line. */
-function places(id: (name: string) => HTMLElement) {
-  const room = contentWidth(screen.width);
+function places(id: (name: string) => HTMLElement, width = contentWidth(screen.width)) {
+  const room = width + 1e-9;
   const tags = [...id('filters.tagRow').querySelectorAll<HTMLElement>('[data-id^="filters.tag."]')];
   let x = 0;
   let line = 0;
   const found = tags.map(tag => {
-    const {width, paddingLeft, minHeight} = native(tag).style;
+    const {width, paddingLeft, minHeight, marginRight} = native(tag).style;
     assert.ok(width > 0 && minHeight >= 44);
-    if (x + width > room) [x, line] = [0, line + 1];
-    x += width;
+    if (x + width + marginRight > room) [x, line] = [0, line + 1];
+    x += width + marginRight;
     assert.ok(x <= room, tag.dataset.id);
-    return {id: tag.dataset.id, line, left: x - width + paddingLeft, right: x};
+    return {id: tag.dataset.id, line, left: x - width - marginRight + paddingLeft, right: x};
   });
   return {found, lines: line + 1, rest: room - x};
 }
+
+/* True when the tags or anything around them can be scrolled sideways. */
+const scrollsSideways = (row: Element) => [row, ...row.querySelectorAll('div')].some(node => Reflect.get(native(node) ?? {}, 'horizontal'));
 
 async function shown(t: TestContext, node: React.ReactNode, [width, height, fontScale]: readonly [number, number, number]) {
   Object.assign(screen, {width, height, fontScale});
@@ -58,7 +61,7 @@ for (const phone of phones) {
         const {found, lines} = places(id);
         assert.equal(found.length, count);
         assert.ok(!get('[data-icon="swap-horizontal"]'));
-        assert.ok(!Reflect.get(native(id('filters.tagRow')), 'horizontal'));
+        assert.ok(!scrollsSideways(id('filters.tagRow')));
         if (lines > 1) {
           const columns = found.filter(tag => tag.line === 0);
           for (const line of [...Array(lines).keys()]) {
@@ -89,10 +92,31 @@ test('few tags stand beside the icons, more get a line of their own, and the las
 });
 
 test('tags above a title share their lines evenly', async t => {
-  const {id} = await shown(t, row(11, {mode: 'played', rival: true, heading: 'Played · 12',
-    boardTotals: Object.fromEntries(all.slice(0, 11).map(tag => [tag, 3]))}), [375, 667, 1]);
-  const {found} = places(id);
-  assert.deepEqual([0, 1].map(line => found.filter(tag => tag.line === line).length), [6, 5]);
+  for (const [count, phone, lines] of [
+    [11, [375, 667, 1], [6, 5]],
+    [10, [440, 956, 1.235], [5, 5]],
+    [10, [440, 956, 1.353], [5, 5]],
+    [8, [402, 874, 2.643], [4, 4]],
+    [8, [430, 932, 2.643], [4, 4]],
+    [8, [440, 956, 2.643], [4, 4]],
+  ] as const) {
+    const {id, close} = await shown(t, row(count, {mode: 'played', rival: true, heading: 'Played · 12',
+      boardTotals: Object.fromEntries(all.slice(0, count).map(tag => [tag, 3]))}), phone);
+    const {found} = places(id);
+    assert.deepEqual([0, 1].map(line => found.filter(tag => tag.line === line).length), lines, phone.join());
+    await close();
+  }
+});
+
+test('a browser whose scrollbar takes width keeps the columns', async t => {
+  const {Platform} = await import('react-native');
+  t.mock.property(Platform, 'OS', 'web');
+  const {id} = await shown(t, row(11), [375, 667, 1]);
+  const room = contentWidth(375) - 15;
+  await act(() => measure(id('filters.tagRow'), room, 88));
+  const {found, lines} = places(id, room);
+  assert.equal(lines, 2);
+  assert.ok(Math.abs(found.find(tag => tag.line === 1)!.left - found[0].left) < 0.01);
 });
 
 test('a chosen tag, a filter that lowers the counts and an open search move no tag', async t => {

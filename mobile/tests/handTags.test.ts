@@ -110,7 +110,7 @@ test('crowded inactive Hand shows every tag and a zero-count tag stays removable
   const {tap, id, text, render} = await draw(t, play(waiting));
   await tap('tab.2');
   const row = id('filters.tagRow');
-  assert.ok(!Reflect.get(native(row), 'horizontal'));
+  assert.ok([row, ...row.querySelectorAll('div')].every(node => !Reflect.get(native(node), 'horizontal')));
   assert.ok(row.querySelectorAll('[data-id^="filters.tag."]').length >= 8);
   assert.ok(state(id('filters.ready')).disabled);
   await tap('filters.sort');

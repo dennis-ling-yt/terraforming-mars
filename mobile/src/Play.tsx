@@ -95,6 +95,9 @@ type Props = {
   onRematch: () => void;
   delayed?: boolean;
   refreshing?: boolean;
+
+  // True while the computers are asked to go on, which answers nothing for this player.
+  retrying?: boolean;
   title: string;
   placement?: PlacementLink;
   clearPlacement: () => void;
@@ -1168,7 +1171,7 @@ export default function Play(props: Props) {
   const searching = (bodyTab === 2 || tab === 0) && typing;
   // An answer that is on its way or unconfirmed may already have ended the turn. An optional prompt holds nobody up.
   const awaited = seated && view.game.phase !== 'end' && !!view.waitingFor && !view.waitingFor.optional && hasRequest(view) &&
-    !props.confirmMove && (!props.busy || !!props.refreshing);
+    !props.confirmMove && (!props.busy || !!props.refreshing || !!props.retrying);
   React.useEffect(() => {
     if (awaited && tab !== 0) AccessibilityInfo.announceForAccessibility?.('Your turn');
   }, [awaited]);
@@ -1356,6 +1359,7 @@ export default function Play(props: Props) {
       if (i === 1) {
         // The jump ends a fling without telling the map.
         scrolling.current = undefined;
+        offset.current = 0;
         setReading(false);
         setMapEntry(0);
       }

@@ -99,3 +99,24 @@ test('the dot goes with the answer, returns after a refusal and with the next ch
   await run(() => move.reply({error: 'Lost'}, 504));
   assert.ok(!marked(id('tab.0')));
 });
+
+test('asking the computers to go on keeps the dot and every tab but History', async t => {
+  const {id, open, button, press, take, run} = await app(t);
+  await open({...before, computerStatus: 'paused'});
+  take('/changes');
+  await press(button('Retry computer turn'));
+  const call = take('/retry-computer');
+  assert.ok(marked(id('tab.0')));
+  assert.deepEqual([0, 1, 2, 3, 4].map(tab => !!Reflect.get(native(id('tab.' + tab)), 'disabled')), [false, false, false, true, false]);
+  await run(() => call.reply({...before, marker: '7:2:v2'}));
+  assert.ok(marked(id('tab.0')));
+  assert.ok(!Reflect.get(native(id('tab.3')), 'disabled'));
+});
+
+test('a move on its way leaves the open History tab alone', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json([]));
+  const {id, tap, render} = await draw(t, play(view));
+  await tap('tab.3');
+  await render(play(view, {busy: true}));
+  assert.ok(!Reflect.get(native(id('tab.3')), 'disabled'));
+});

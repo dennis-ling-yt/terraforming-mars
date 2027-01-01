@@ -66,6 +66,11 @@ test('a tap on the open tab takes only the page in front to its top', async t =>
   await top(3, 'history.entries');
   await tap(get('[aria-label="Previous generation"]'));
   await top(3, 'history.entries');
+  await tap(get('[aria-label="Generation 1"]'));
+  moves.length = 0;
+  await tap('tab.3');
+  assert.deepEqual(moves, []);
+  await tap(get('[aria-label="Generation 1"]'));
   assert.ok(get('[aria-label="Generation 1"]'));
 });
 
@@ -80,4 +85,61 @@ test('a double tap on another tab opens it at its top', async t => {
   assert.deepEqual(moves, []);
   await tap('tab.1');
   assert.deepEqual(moves, ['mars.scroll 0']);
+});
+
+test('a milestone claimed right after the tap does not pull Mars down again', async t => {
+  const moves = lists(t);
+  const names = ['Mayor', 'Gardener', 'Builder'];
+  const goals = (claimed: number) => ({...view, game: {...view.game, milestones: names.map((name, i) => ({name, color: i < claimed ? 'blue' : undefined, scores: []})),
+    awards: [{name: 'Miner', scores: []}]}}) as unknown as PlayerView;
+  for (const [tapped, expected] of [[false, ['mars.scroll 1550']], [true, []]] as const) {
+    const {tap, id, main, render, close} = await draw(t, play(goals(2)));
+    const place = (boxes: Record<string, number>) => act(() => {
+      for (const node of main.querySelectorAll<HTMLElement>('div')) {
+        const title = [...node.children].map(child => child.textContent ?? '').find(text => /^(Milestones|Awards)/.test(text));
+        const name = title?.match(/^(Milestones|Awards)/)?.[0];
+        if (!name || !native(node).onLayout) continue;
+        const layout = {y: boxes[name], width: 343, height: 500};
+        native(node).onLayout({nativeEvent: {layout}});
+      }
+    });
+    await tap('tab.1');
+    await place({Milestones: 1000, Awards: 1500});
+    await act(() => scrolled(id('mars.scroll'), 1050));
+
+    // The phone reports the jump only after the claim has arrived.
+    const original = window.HTMLElement.prototype.scrollTo;
+    if (tapped) window.HTMLElement.prototype.scrollTo = () => {};
+    if (tapped) await tap('tab.1');
+    window.HTMLElement.prototype.scrollTo = original;
+    moves.length = 0;
+    await render(play(goals(3)));
+    await place({Milestones: 1500, Awards: 1000});
+    assert.deepEqual(moves, expected);
+    await close();
+  }
+});
+
+test('a tap moves no list behind the resource table or a question', async t => {
+  const moves = lists(t);
+  const offer = {type: 'projectCard', title: 'Play project card', buttonLabel: 'Play', cards: [{name: 'Mine'}, {name: 'Comet'}]};
+  const game = {...view, cardsInHand: offer.cards, waitingFor: {type: 'or', title: 'Take your next action', buttonLabel: 'Choose', options: [offer]}} as unknown as PlayerView;
+  const {id, tap, get} = await draw(t, play(game));
+  await tap('tab.2');
+  await tap('game.stock');
+  assert.ok(id('stock.table'));
+  moves.length = 0;
+  await tap('tab.2');
+  assert.deepEqual(moves, []);
+  assert.ok(!id('stock.table'));
+  await tap('tab.0');
+  await tap('option.0');
+  await tap('select.Mine');
+  await tap('tab.2');
+  await tap(get('[data-id="cards.hand"] [data-id="details.Comet"]'));
+  await tap('card.start');
+  assert.ok(id('draft.replace'));
+  moves.length = 0;
+  await tap('tab.2');
+  assert.deepEqual(moves, []);
 });

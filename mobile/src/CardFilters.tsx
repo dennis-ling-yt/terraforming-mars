@@ -74,18 +74,20 @@ function tagLines(sizes: Array<number>, room: number, icons: number, least: numb
   }
   const half = Math.max(0, Math.min(gap, most)) / 2;
 
-  // Half of each gap belongs to the tag on either side of it.
+  // Half of each gap belongs to the tag on either side of it. What a full line leaves over stays empty, or the next tag would move up.
   return cells.map((width, i) => {
     const paddingLeft = i % columns ? half : 0;
     const last = alone && i % columns === columns - 1;
-    return {paddingLeft, width: paddingLeft + width + (last ? 0 : half)};
+    const marginRight = last && i < count - 1 ? Math.max(0, room - columns * (width + 2 * half) + 2 * half) : 0;
+    return {paddingLeft, width: paddingLeft + width + (last ? 0 : half), marginRight};
   });
 }
 
-const TagRow = React.memo(function TagRow({choices, counts, printed, icons, boardTotals, filters, change}: Pick<Props, 'choices' | 'boardTotals' | 'filters' | 'change'> & {
+const TagRow = React.memo(function TagRow({choices, counts, printed, room, icons, boardTotals, filters, change}: Pick<Props, 'choices' | 'boardTotals' | 'filters' | 'change'> & {
   counts: Record<string, number | undefined>;
   // Counts before any filter, so that a filter never changes a width.
   printed: Record<string, number | undefined>;
+  room: number;
   icons: number;
 }) {
   // A Board can earn tags with no printed card to filter, or show two symbols on one card.
@@ -98,7 +100,7 @@ const TagRow = React.memo(function TagRow({choices, counts, printed, icons, boar
     String(Math.max(count(tag), !boardTotals && printed[tag] || 0)).length * digit * type.strong.fontSize * scale * fontScale);
 
   // Rounding may not push the last column to the next line.
-  const cells = tagLines(sizes, contentWidth(width) - 0.5, icons, 8 * scale, 14 * scale);
+  const cells = tagLines(sizes, room - 0.5, icons, 8 * scale, 14 * scale);
   return keys.map((tag, i) => {
     const n = count(tag);
     const disabled = extra.includes(tag);
@@ -126,6 +128,9 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   const noun = board ? 'board cards' : 'projects';
   const {width, height, fontScale} = useWindowDimensions();
   const [panel, setPanel] = useState<Panel>();
+
+  // Only a browser whose scrollbar takes width leaves less room than the window tells.
+  const [measured, setMeasured] = useState<number>();
   const covered = useCovered();
   const cover = useContext(CurrentCover);
   const fallback = useContext(FilterFocus);
@@ -303,6 +308,8 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
     ? choices.filter(tag => filters.tags.includes(tag) || result.counts.has(tag)) : choices;
   const showReady = hand || eligible || readyOn;
 
+  const room = Math.min(contentWidth(width), measured ?? Infinity);
+
   // The room the icons take on a line with tags. Above a title they share none. It stays during a search, so no tag moves.
   const text = phoneScale(width) * fontScale;
   const icons = heading ? 0 : layout.tap * (1 + Number(actions) + Number(sortable && !compact)) +
@@ -310,7 +317,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
       (picker ? playableWord * type.strong.fontSize * text : 0)) : 0);
   const tagRow = (!!shown.length || boardTotals && Object.values(boardTotals).some(n => n > 0)) &&
     <TagRow key="tags" choices={shown} counts={Object.fromEntries(shown.map(tag => [tag, result.counts.get(tag)]))}
-      printed={Object.fromEntries(shown.map(tag => [tag, result.printed.get(tag)]))} {...{icons, boardTotals, filters, change}} />;
+      printed={Object.fromEntries(shown.map(tag => [tag, result.printed.get(tag)]))} {...{room, icons, boardTotals, filters, change}} />;
   const tools = (
     <View key="tools" style={editing ? [s.search, !!tagRow && {marginBottom: layout.gap}, Platform.OS === 'web' && !focused && {borderColor: c.controlEdge}] : s.icons} onTouchStart={editing ? keepTouch : undefined}>
       {editing && <TextInput ref={field} onLayout={reveal} testID="filters.query"
@@ -358,7 +365,7 @@ export function CardFilters({mode, groupsLabel = '', filters, handOffer, change,
   return (
     <View style={s.wrap}>
       {/* The tags move below the search field without being drawn again. */}
-      <View style={s.line} testID="filters.tagRow">
+      <View style={s.line} testID="filters.tagRow" onLayout={Platform.OS === 'web' ? event => setMeasured(event.nativeEvent.layout.width || undefined) : undefined}>
         {editing ? [tools, tagRow] : [tagRow,
           heading && tagRow && <View key="break" style={{width: '100%', height: layout.gap}} />,
           heading && <React.Fragment key="heading">{heading}</React.Fragment>, tools]}

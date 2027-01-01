@@ -50,7 +50,7 @@ import {downloadUpdate} from './iosUpdates';
 
 const alertsDeniedMessage = 'Notifications are turned off for Terraformars in iPhone Settings. Allow them there to get turn notifications.';
 
-type Operation = 'read' | 'action' | 'alert' | 'switch';
+type Operation = 'read' | 'action' | 'retry' | 'alert' | 'switch';
 type Run = (job: (signal: AbortSignal) => Promise<void>, operation?: Operation) => Promise<void>;
 type Screen = 'friends' | 'home' | 'new' | 'settings' | 'game';
 
@@ -1467,7 +1467,7 @@ function AppContent({ready}: {ready: boolean}) {
                       });
                     });
                     if (next) showView(game.id, next);
-                  })} />
+                  }, 'retry')} />
                 </View>
               )}
             </> : undefined}
@@ -1502,6 +1502,7 @@ function AppContent({ready}: {ready: boolean}) {
             feedback={feedback}
             busy={busy}
             refreshing={reading}
+            retrying={operation === 'retry'}
             onSubmit={(action, title, accepted) => {
               if (!hasRequest(view) || !viewerSeat(view) || live.current !== source || delayed || failedRead.current || attempts.current.has(game.id)) return;
               return run(async signal => {
