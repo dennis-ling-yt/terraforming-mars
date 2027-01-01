@@ -110,6 +110,11 @@ test('a view tells the length of the game and each total, and keeps its version 
   broken.players[0].pending = 'stale';
   await at(9000, {meta: broken});
   assert.deepEqual(taken(await view(1)), {sol: undefined, luna: {total: 50}});
+  const lost = structuredClone(meta);
+  lost.players[0].pending = null;
+  delete lost.players[0].responseTime.startedAt;
+  await at(9000, {meta: lost});
+  assert.deepEqual(taken(await view(1)), {sol: undefined, luna: {total: 50}});
   await at(9000, {meta: {...meta, responseRevision: undefined}});
   assert.deepEqual(taken(await view(1)), {sol: undefined, luna: undefined});
   await at(9000, {meta});

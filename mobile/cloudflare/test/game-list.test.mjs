@@ -60,12 +60,19 @@ test('the list names everyone a game waits for, and nothing about the decision',
 });
 
 test('a computer that owes a choice is not waited for like a person', async t => {
-  const {api, row} = await setup(t, ['sol']);
+  const {api, fixture, row} = await setup(t, ['sol']);
   const {id} = await api(0, 'create', {title: 'Paused', friends: [], computers: ['easy']});
   const view = await api(0, 'view', {id});
   await api(0, 'move', {id, requestId: view.requestId, action: opening(view)});
   const {turn, waits, computerStatus} = await row(0, id);
   assert.deepEqual({turn, waits, computerStatus}, {turn: false, waits: [], computerStatus: 'paused'});
+
+  // One that is only thinking owes the same choice.
+  const meta = await fixture(id);
+  assert.ok(meta.players[1].pending);
+  await fixture(id, {meta: {...meta, computerStatus: 'playing'}});
+  const thinking = await row(0, id);
+  assert.deepEqual([thinking.turn, thinking.waits, thinking.computerStatus], [false, [], 'playing']);
 });
 
 test('a player whose name is like a computer’s has the color that the game gives them', async t => {
@@ -112,6 +119,16 @@ test('a game that ended before results were kept gets one without a change to it
   assert.deepEqual(update.home.games[0].result, result);
   assert.deepEqual(await fixture(id, {row: true}), saved);
   assert.deepEqual((await row(0, id)).result, result);
+});
+
+test('a ranking of another save is not shown and is worked out again', async t => {
+  const tools = await setup(t);
+  const {id, result} = await finish(tools);
+  const {kept} = await tools.fixture(id, {kept: true});
+  await tools.fixture(id, {other: true});
+  assert.equal((await tools.row(0, id)).result, undefined);
+  assert.deepEqual((await tools.filled(0, id)).result, result);
+  assert.notEqual((await tools.fixture(id, {kept: true})).kept, kept);
 });
 
 test('a finished game that cannot be read has no result and is tried once', async t => {

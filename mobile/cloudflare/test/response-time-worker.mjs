@@ -20,7 +20,7 @@ export class Table extends Game {
     return super.rank();
   }
 
-  async fixture({at, meta, final, fire, forget, spoil, row, kept}) {
+  async fixture({at, meta, final, fire, forget, other, spoil, row, kept}) {
     if (at !== undefined) now = at;
     if (meta) this.sql.exec('UPDATE game SET meta=? WHERE id=1', JSON.stringify(meta));
     if (final) {
@@ -39,6 +39,8 @@ export class Table extends Game {
     }
     // As if the game ended before the service kept results.
     if (forget) this.sql.exec('DELETE FROM views WHERE id=2');
+    // Another save of the same game, as after an ending that was played again.
+    if (other) this.sql.exec("UPDATE game SET state = state || ' ' WHERE id=1");
     if (spoil) {
       this.sql.exec('UPDATE game SET state=? WHERE id=1', '{}');
       this.kept = undefined;

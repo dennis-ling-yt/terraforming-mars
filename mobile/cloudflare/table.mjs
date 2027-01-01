@@ -64,8 +64,8 @@ function versioned(name, text) {
 }
 
 // The finished text of the view of the seat at `i`, from what inspect returned for `state`.
-function finished(table, i, {views, log, state}) {
-  return versioned(table.players[i].name, JSON.stringify(publicView(views[i], log, shown(table), state)));
+function finished(table, i, {views, log, summary, state}) {
+  return versioned(table.players[i].name, JSON.stringify(publicView(views[i], log, shown(table), state, summary.pending)));
 }
 
 function versionOf(text) {
@@ -77,7 +77,8 @@ function genuine(name, text) {
 }
 
 // Never send the internal engine IDs or the other seats' private views to a phone.
-export function publicView(view, log, table, state) {
+// `pending` holds the decisions that the save itself asks for.
+export function publicView(view, log, table, state, pending) {
   const {id, game, players, thisPlayer, ...rest} = view;
   const {revision} = state;
   const {players: seats, computerStatus} = table;
@@ -95,7 +96,7 @@ export function publicView(view, log, table, state) {
   // Say who is waited for and since when, and nothing about the decision.
   const ended = game.phase === 'end';
   if (ended === (table.phase === 'end') && table.responseRevision === revision) {
-    const tracked = trackedSeats(table, (p, i) => p.joined && (p.pending === null || !ended && p.pending === state.requestIds[i]) &&
+    const tracked = trackedSeats(table, (p, i) => p.joined && p.pending === pending[i] &&
       seats.filter(s => s.name === p.name).length === 1 && visible.filter(v => v.name === p.name).length === 1);
     for (const player of visible) {
       const owner = seats.find(p => p.name === player.name);
@@ -240,10 +241,10 @@ export class Table extends DurableObject {
     const state = this.state(table);
 
     // What proved this save is what a read builds, unless loadTurn replaced the save's prompt.
-    const {views, log} = (state === this.kept.parsed && this.kept.proof) || rules().inspect(state, true, seats);
-    this.kept.log = log;
+    const made = (state === this.kept.parsed && this.kept.proof) || rules().inspect(state, true, seats);
+    this.kept.log = made.log;
     for (const i of seats) {
-      this.kept.views[i] = finished(table, i, {views, log, state});
+      this.kept.views[i] = finished(table, i, {...made, state});
       this.kept.stored = false;
     }
   }
@@ -290,9 +291,15 @@ export class Table extends DurableObject {
     }
   }
 
+  // Names the save that a ranking belongs to. A game that was put back can end another way.
+  ending() {
+    return createHash('sha256').update(this.sql.exec('SELECT state FROM game WHERE id=1').one().state).digest('hex');
+  }
+
   ranking() {
     try {
-      return JSON.parse(this.sql.exec('SELECT row FROM views WHERE id=2').one().row);
+      const ranking = JSON.parse(this.sql.exec('SELECT row FROM views WHERE id=2').one().row);
+      if (ranking.ending === this.ending()) return ranking;
     } catch { /* The game goes on, or it ended before rankings were kept. */ }
   }
 
@@ -302,7 +309,7 @@ export class Table extends DurableObject {
     const rows = view && rules().finalRanking(view).map(({player, rank}) =>
       ({name: player.name, label: fullName({players: view.players}, player), rank, points: player.victoryPointsBreakdown?.total}));
     const known = !!rows?.length && rows.every(row => row.rank !== undefined);
-    this.sql.exec('INSERT OR REPLACE INTO views VALUES (2,?)', JSON.stringify(known ? {rows} : {build}));
+    this.sql.exec('INSERT OR REPLACE INTO views VALUES (2,?)', JSON.stringify({ending: this.ending(), ...known ? {rows} : {build}}));
     return known;
   }
 
@@ -378,13 +385,14 @@ export class Table extends DurableObject {
     const {views, log, summary} = rules().inspect(next.state, true, people);
     boardSummary(table, summary, prior, move?.seat, required);
     if (table.responseRevision !== undefined) table.responseRevision = next.state.revision;
+    const proof = {views, log, summary};
+    await this.persist(table, next.state, actor, proof);
     if (summary.phase === 'end') {
       try {
         this.keepRanking(views[people[0]]);
       } catch { /* The list asks for it again. */ }
     }
-    await this.persist(table, next.state, actor, {views, log});
-    return {views, log, state: next.state};
+    return {...proof, state: next.state};
   }
 
   static seatOrder = seatOrder;
