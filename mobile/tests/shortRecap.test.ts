@@ -142,7 +142,8 @@ test('everything fits: every action without a button, also when one more line wo
   assert.ok(!id('recap.toggle') && !id('recap.fold'));
   assert.match(text(id('recap.panel')), /^RecapLuna/);
   assert.equal(native(id('recap.panel')).style.paddingBottom, 10);
-  assert.ok(main.querySelector('[aria-label="Recap, 3 actions"][data-role="header"]'));
+  const heading = main.querySelector('[aria-label="Recap, 3 actions"][data-role="header"]')!;
+  assert.equal(Reflect.get(native(heading), 'maxFontSizeMultiplier'), 2);
 });
 
 test('the last action keeps its distance from the turn buttons on a small phone', async t => {

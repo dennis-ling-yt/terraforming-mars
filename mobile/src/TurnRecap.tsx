@@ -49,7 +49,7 @@ const ofRecap = (verb: string) => verb + (verb.includes(' ') ? ' of Recap, ' : '
 // `short` shows the newest actions, `line` only the heading. `all` fits without a button.
 type Mode = 'full' | 'short' | 'line' | 'all';
 
-// Up to this text size the heading keeps its height when the count in it is known.
+// The heading stops growing here, so that it is as high as it was when Recap measured it.
 const headingScale = 2;
 
 export function RecapHeading({count, toggle, ungrouped, mode, less = 'Hide', hiding = 0, ref}: {
@@ -60,7 +60,8 @@ export function RecapHeading({count, toggle, ungrouped, mode, less = 'Hide', hid
   const row = {minHeight: layout.tap, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: layout.gap} as const;
   if (mode === 'all') {
     return <View ref={ref} collapsable={false} style={row}>
-      <Text accessibilityRole="header" accessibilityLabel={'Recap, ' + total} style={[type.head, {flexShrink: 1}]}>Recap</Text>
+      <Text maxFontSizeMultiplier={headingScale} accessibilityRole="header" accessibilityLabel={'Recap, ' + total}
+        style={[type.head, {flexShrink: 1}]}>Recap</Text>
     </View>;
   }
   const verb = mode === 'short' ? hiding ? 'Show ' + hiding + ' more' : 'Show all' : mode === 'line' ? 'Show' : less;
