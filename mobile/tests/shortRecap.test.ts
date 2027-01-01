@@ -371,6 +371,28 @@ test('the actions that are still to be measured are out of reach', async t => {
   assert.equal(Reflect.get(native(list), 'pointerEvents'), 'none');
 });
 
+test('hiding a Recap without any line lasts only for that wait', async t => {
+  let saved: string | undefined;
+  const recapPreference = (_: string, value?: string) => saved = value ?? saved;
+  const at = (generation: number, waitingFor: object | null = null) => {
+    const empty = view(0, {waitingFor});
+    return page({...empty, game: {...empty.game, generation}, turnWindow: {scope: 'history', incomplete: true, actions: {}, entries: []}}, {recapPreference});
+  };
+  const warned = /Some earlier actions are missing/;
+  const {render, tap, text} = await show(t, at(2));
+  assert.match(text(), warned);
+  await tap('recap.toggle');
+  await render(at(2));
+  assert.doesNotMatch(text(), warned);
+  await render(at(2, menu));
+  await render(at(2));
+  assert.match(text(), warned);
+  await tap('recap.toggle');
+  await render(null);
+  await render(at(3));
+  assert.match(text(), warned);
+});
+
 test('a press that was on its way to a card opens nothing once the card is out of sight', async t => {
   const long = view(19);
   long.turnWindow!.entries[0] = {...long.turnWindow!.entries[0], text: 'Luna played Birds', kind: 'card',
