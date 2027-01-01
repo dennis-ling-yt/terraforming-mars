@@ -172,7 +172,7 @@ export async function request<T>(token: string, path: string, body: object = {},
         ? {...body, supportsStackRanking: true} : body),
       signal: controller.signal,
     })]);
-    serviceClock.read(response.headers?.get('Date'));
+    if (!controller.signal.aborted) serviceClock.read(response.headers?.get('Date'));
     const value = await Promise.race([deadline, response.json()]);
 
     // An answer that was already here when the caller gave up is not one to act on.
