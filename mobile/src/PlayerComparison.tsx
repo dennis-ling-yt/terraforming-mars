@@ -117,9 +117,10 @@ const modes = {overview: 'Overview', resources: 'Resources', tags: 'Tags'};
 type Mode = keyof typeof modes;
 export type ComparisonState = {mode: Mode; sort?: {key: string; production: boolean}};
 
-// Renders again after `wait` milliseconds, while that is known. Long waits are split, as a timer cannot hold them.
+// Renders again after `wait` milliseconds, while that is known, and when the clock is corrected. Long waits are split, as a timer cannot hold them.
 function useClock(wait: (now: number) => number) {
   const [, tick] = React.useReducer((n: number) => n + 1, 0);
+  React.useSyncExternalStore(serviceClock.subscribe, serviceClock.correction);
   const now = serviceClock.now();
   const ms = wait(now);
   React.useEffect(() => {

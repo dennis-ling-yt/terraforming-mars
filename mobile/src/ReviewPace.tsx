@@ -16,6 +16,8 @@ const colors = {temperature: c.hot, oxygen: c.revision, oceans: playerColors.blu
 // Each dash and the space after it. Lines that run together show through one another, drawn in this order.
 const dashes: Partial<Record<Goal, [number, number]>> = {oxygen: [6, 5], oceans: [2, 4]};
 
+const iconSize = 16;
+
 // The sample in which a requirement reached its goal, or -1. After a gap it may have been reached earlier.
 function reached({goal, values, high}: Line) {
   const i = goal ? values.indexOf(high) : -1;
@@ -45,11 +47,18 @@ function Chart({lines, levels, n, current}: {
   const [width, setWidth] = useState(0);
   const height = 114 * Math.max(1, fontScale);
   const ends = lines.map(reached);
-
-  // The icons of requirements completed in the same generation stand on top of one another.
-  const below = (i: number) => ends.slice(0, i).filter(end => end === ends[i]).length;
-  const room = 19 * Math.max(0, ...ends.map((end, i) => end < 0 ? 0 : below(i) + 1));
   const step = n === 1 ? 0 : width / (n - 1);
+
+  // The icons of requirements completed in the same generation, or too close to it, stand on top of one another.
+  const rows: number[] = [];
+  ends.forEach((end, i) => {
+    const near = (row: number) => ends.some((other, j) => j < i && rows[j] === row &&
+      (other === end || width > 0 && Math.abs(other - end) * step < iconSize + 2));
+    let row = end < 0 ? -1 : 0;
+    while (row >= 0 && near(row)) row++;
+    rows.push(row);
+  });
+  const room = 19 * (Math.max(...rows) + 1);
   const x = (i: number) => n === 1 ? width / 2 : step * i;
   const y = ({low, high}: Line, value: number) => height * (high - value) / (high - low);
   const interval = Math.max(1, Math.ceil(30 * fontScale / step));
@@ -89,8 +98,8 @@ function Chart({lines, levels, n, current}: {
           })}
         </React.Fragment>)}
         {lines.map((line, i) => line.goal && ends[i] >= 0 && <View key={line.key} testID={'review.goal.' + line.key}
-          style={{position: 'absolute', left: x(ends[i]) - 8, top: -27 - 19 * below(i)}}>
-          <BoardIcon name={line.goal} size={16} />
+          style={{position: 'absolute', left: x(ends[i]) - iconSize / 2, top: -27 - 19 * rows[i]}}>
+          <BoardIcon name={line.goal} size={iconSize} />
         </View>)}
         {Array.from({length: n}, (_, i) => {
           if (i !== 0 && i !== n - 1 && (i % interval || n - 1 - i < interval)) return null;

@@ -357,3 +357,16 @@ test('five players keep their time in one table on a small phone', async t => {
   assert.equal(text(id('comparison.red.time')), '23h 59m');
   assert.equal(main.querySelectorAll('[data-id^="comparison.row."]').length, 5);
 });
+
+test('Overview on screen follows a correction of the clock', async t => {
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now});
+  const answer = (ahead: number) => serviceClock.read(new Date(Date.now() + ahead).toUTCString());
+  t.after(() => act(() => answer(0)));
+  const view = timed();
+  view.players[2].timeTaken = {total: 0, since: now + 3 * minute};
+  const {id, text} = await draw(t, comparison(view));
+  assert.equal(text(id('comparison.yellow.time')), '0s');
+  await act(() => answer(3 * minute));
+  await act(async () => t.mock.timers.tick(5000));
+  assert.equal(text(id('comparison.yellow.time')), '5s');
+});

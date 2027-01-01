@@ -271,6 +271,27 @@ test('the global requirements share one graph from their start to their goal', a
   assert.equal(main.querySelectorAll('[data-id^="review.goal."]').length, 3);
 });
 
+test('the icons of requirements completed in neighboring generations stay apart in a long game', async t => {
+  const view = game();
+  const n = view.game.generation = 16;
+  for (const p of view.players) p.victoryPointsByGeneration = Array(n).fill(42);
+  view.game.globalsPerGeneration = Array.from({length: n}, (_, i) => (
+    {temperature: i === n - 1 ? 8 : 6, oxygen: i >= n - 2 ? 14 : 13, oceans: i >= n - 3 ? 9 : 8}));
+  const {id, tap} = await draw(t, play(view));
+  await tap('review.open');
+  await tap('review.tab.pace');
+  const chart = id('review.chart.temperature');
+  for (const width of [159, 600]) {
+    await act(() => measure(chart, width, 342));
+    const goals = ['temperature', 'oxygen', 'oceans'].map(key => native(id('review.goal.' + key)).style);
+    for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) {
+      assert.ok(Math.abs(goals[a].left - goals[b].left) >= 16 || Math.abs(goals[a].top - goals[b].top) >= 16, width + ': ' + a + b);
+    }
+    assert.ok(native(chart.parentElement!).style.marginTop >= -Math.min(...goals.map(goal => goal.top)));
+    assert.equal(new Set(goals.map(goal => goal.top)).size, width === 159 ? 2 : 1);
+  }
+});
+
 test('a gap in the global history hides when a requirement was completed', async t => {
   const view = game();
   Reflect.deleteProperty(view.game.globalsPerGeneration![0], 'oceans');
