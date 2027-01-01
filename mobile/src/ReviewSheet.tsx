@@ -172,7 +172,7 @@ function Heading({focus, copyable, close}: {focus: React.RefObject<React.Compone
       </Text>}
     </View>
     {copyable && load && <Tool testID="review.copy" label={state === 'copied' ? copyWords.copied : 'Copy game'}
-      icon={state === 'copied' ? 'checkmark' : 'copy-outline'} busy={state === 'loading'} onPress={copy} />}
+      icon={state === 'copied' ? 'checkmark' : 'copy-outline'} busy={state === 'loading'} small onPress={copy} />}
     <Tool testID="review.close" label="Close game review" icon="close" onPress={guardNextPress(close)} />
   </View>;
 }

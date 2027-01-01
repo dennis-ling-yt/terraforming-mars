@@ -231,6 +231,7 @@ export function Tool({
   onPress,
   disabled,
   busy,
+  small,
   style,
 }: {
   testID?: string;
@@ -243,6 +244,9 @@ export function Tool({
 
   // Looks off while its own work runs, yet keeps the focus.
   busy?: boolean;
+
+  // A smaller picture in the same tap area, for a helper beside the main controls.
+  small?: boolean;
 }) {
   const scale = phoneScale(useWindowDimensions().width);
   return (
@@ -256,7 +260,7 @@ export function Tool({
       onPress={onPress}
       style={[s.icon, {width: layout.tap, height: layout.tap, opacity: 1}, style]}
     >
-      <Ionicons size={24 * scale} allowFontScaling={false} name={icon} color={disabled === true || busy ? c.muted : c.white} />
+      <Ionicons size={(small ? 18 : 24) * scale} allowFontScaling={false} name={icon} color={disabled === true || busy ? c.muted : c.white} />
     </Control>
   );
 }
