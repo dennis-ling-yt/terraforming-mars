@@ -748,3 +748,76 @@ test('a computer that plays on in the list does not open as a paused one', async
   await ui.reply('/view', {...paused, computerStatus: 'playing'});
   assert.ok(ui.id('game.header'));
 });
+
+const nova = {name: 'nova', joined: 1};
+const rival = {...waiting.players[0], name: 'nova', color: 'green', isActive: false};
+const named = (...names: Array<string>) => names.map(name => ({name, label: name}));
+const computer = {name: 'Atlas · Easy CPU', computer: 'easy', joined: 1};
+const ended = (...rows: Array<[name: string, points: number]>) =>
+  ({...here, phase: 'end', result: rows.map(([name, points], i) => ({name, label: name, points, rank: i + 1}))});
+const points = (total: number) => ({victoryPointsBreakdown: {total, terraformRating: total, milestones: 0, awards: 0, greenery: 0, city: 0, victoryPoints: 0}});
+const final = (luna: number, sol: number) => ({...waiting, game: {...waiting.game, phase: 'end'},
+  players: [{...waiting.players[0], ...points(luna)}, {...waiting.players[1], ...points(sol)}]});
+
+for (const {change, row, view, told} of [
+  {change: 'a computer that plays on', told: /Computer turn paused/, row: {...here, names: [here.names[0], computer], waits: [], computerStatus: 'paused'},
+    view: {...waiting, computerStatus: 'playing', players: [{...waiting.players[0], ...computer}, waiting.players[1]]}},
+  {change: 'another player to wait for', told: /Waiting for luna/, row: {...here, names: [...here.names, nova], waits: named('luna')},
+    view: {...waiting, players: [{...waiting.players[0], timeTaken: {total: 5}}, waiting.players[1], {...rival, timeTaken: {total: 5, since: 9}}]}},
+  {change: 'another player to wait for, from an older service,', told: /Waiting for luna/, row: {...here, names: [...here.names, nova], waiting: 'luna'},
+    view: {...waiting, players: [{...waiting.players[0], isActive: false}, waiting.players[1], rival]}},
+  {change: 'a game that was put back', told: /won|VP/, row: ended(['luna', 20], ['sol', 18]), view: before},
+  {change: 'another ending', told: /luna won/, row: ended(['luna', 20], ['sol', 18]), view: final(20, 21)},
+]) {
+  test('Back tells nothing that the game on screen has just shown to be over: ' + change.replace(/,$/, ''), async t => {
+    const ui = await app(t, {...home, games: [row]});
+    if (row.phase === 'end') await ui.press(ui.id('lobby.finished'));
+    assert.match(ui.text(), told);
+    await ui.open(view);
+    if (view.game.phase !== 'end') ui.take('/changes');
+    await ui.press(ui.button('Back to games'));
+    await ui.run(() => ui.take('/home').fail());
+    if (view.game.phase === 'end' && !ui.get('[aria-label^="Open First,"]')) await ui.press(ui.id('lobby.finished'));
+    assert.ok(ui.get('[aria-label^="Open First,"]'));
+    assert.doesNotMatch(ui.text(), told);
+  });
+}
+
+test('Back tells nothing of an older wait after a kept game has been read again', async t => {
+  const row = {...here, waits: named('luna')};
+  const ui = await app(t, {...home, games: [row]});
+  await ui.open(waiting);
+  ui.take('/changes');
+  await ui.press(ui.button('Back to games'));
+  await ui.reply('/home', {...home, games: [row]});
+  ui.take('/changes');
+  await ui.press(ui.get('[aria-label^="Open First,"]'));
+  await ui.reply('/view', {...waiting, marker: '8:2:v2'});
+  ui.take('/changes');
+  await ui.press(ui.button('Back to games'));
+  assert.doesNotMatch(ui.text(), /Waiting for luna/);
+});
+
+for (const {change, row, view, later, opens} of [
+  {change: 'the same wait', opens: true, row: {...here, names: [...here.names, nova], waits: named('luna')}, later: {},
+    view: {...waiting, players: [{...waiting.players[0], timeTaken: {total: 5, since: 9}}, waiting.players[1], {...rival, timeTaken: {total: 5}}]}},
+  {change: 'another wait', opens: false, row: {...here, names: [...here.names, nova], waits: named('luna')}, later: {waits: named('nova')},
+    view: {...waiting, players: [{...waiting.players[0], timeTaken: {total: 5, since: 9}}, waiting.players[1], {...rival, timeTaken: {total: 5}}]}},
+  {change: 'the same ending', opens: true, row: ended(['luna', 20], ['sol', 18]), later: {}, view: final(20, 18)},
+  {change: 'other points', opens: false, row: ended(['luna', 20], ['sol', 18]), later: ended(['luna', 20], ['sol', 19]), view: final(20, 18)},
+  {change: 'another winner', opens: false, row: ended(['luna', 20], ['sol', 18]), later: ended(['sol', 21], ['luna', 20]), view: final(20, 18)},
+]) {
+  test('a kept game ' + (opens ? 'opens at once' : 'loads as usual') + ' when the list tells of ' + change, async t => {
+    const ui = await app(t, {...home, games: [row]});
+    const ending = row.phase === 'end';
+    if (ending) await ui.press(ui.id('lobby.finished'));
+    await ui.open(view);
+    if (!ending) ui.take('/changes');
+    await ui.press(ui.button('Back to games'));
+    await ui.reply('/home', {...home, games: [{...row, ...later}]});
+    ui.take('/changes');
+    if (ending) await ui.press(ui.id('lobby.finished'));
+    await ui.press(ui.get('[aria-label^="Open First,"]'));
+    assert.equal(!!ui.id('game.header'), opens);
+  });
+}

@@ -85,6 +85,7 @@ test('a finished game tells the place and points of the player and the winner, w
   assert.equal(result(['nova', 1, 84], ['sol', 1, 84], ['vega', 3, 71]), 'Tied for first with nova · 84 VP');
   assert.equal(result(['nova', 1, 84], ['vega', 1, 84], ['sol', 3, 71]), '3rd · 71 VP, nova and vega tied for first with 84');
   assert.equal(result(['nova', 1, 84]), undefined);
+  assert.equal(gameResult({...game, result: [{name: 'sol', label: 'sol', rank: 1, points: 84}]}, 'sol'), undefined);
   assert.equal(gameResult({...game, phase: 'end'}, 'sol'), undefined);
 });
 

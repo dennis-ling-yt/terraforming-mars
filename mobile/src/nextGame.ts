@@ -2,6 +2,7 @@ import type {Home, Table} from './client.ts';
 import {difficulties, type Difficulty} from './computers.ts';
 import {seatNumber, viewerSeat, type Card, type PlayerView, type Prompt} from './game.ts';
 import {lobbyGroup, usernameState} from './lobby.ts';
+import {finalRanking} from './standings.ts';
 import {currentRankPack} from './turnDraft.ts';
 
 const phases = new Set(['initial_drafting', 'research', 'drafting', 'preludes', 'ceos', 'action',
@@ -142,25 +143,37 @@ function joined(table: Table, account: string) {
       table.names.every(p => p.joined) && table.names.some(p => p.name === table.waiting && !p.computer)));
 }
 
+function sameStage(table: Table, view: PlayerView) {
+  return table.phase === view.game.phase && table.generation === view.game.generation &&
+    (table.waiting === undefined || view.players.some(p => p.isActive && p.name === table.waiting));
+}
+
 function matches(table: Table, view: PlayerView) {
   const invited = view.invitedNames;
-  return table.phase === view.game.phase && table.generation === view.game.generation &&
-    (table.waiting === undefined || view.players.some(p => p.isActive && p.name === table.waiting)) &&
+  return sameStage(table, view) &&
     (!invited || table.names.every(n => invited.includes(n.name) === !n.joined)) &&
     table.names.length === view.players.length && table.names.every(n => view.players.some(p => sameMember(n, p)));
 }
 
-// Whether the list of games describes this view, as far as the list can tell.
-export function listed(table: Table, view: PlayerView) {
-  return table.joined && !table.offline && !!table.turn === !!view.waitingFor && matches(table, view) &&
-    (!table.waits || table.computerStatus === view.computerStatus);
+// Whether who a game waits for, or how it ended, is the same in the list and in this view. What only one of them tells counts as the same.
+function sameStatus({waits, computerStatus, result}: Table, view: PlayerView) {
+  const waiting = !waits || computerStatus === view.computerStatus && view.players.every(p =>
+    p.computer || p.color === view.color || !p.timeTaken || (p.timeTaken.since !== undefined) === waits.some(row => row.name === p.name));
+  return waiting && (!result || view.game.phase === 'end' && finalRanking(view).every(({player, rank}) => rank === undefined ||
+    result.some(row => row.name === player.name && row.rank === rank && row.points === player.victoryPointsBreakdown.total)));
 }
 
-// The row of a game beside a view of it, which is newer if the game has `moved`. Who the game waits for then is only in the next list.
-export function relisted(table: Table, {game: {phase, generation}, waitingFor}: PlayerView, moved: boolean): Table {
+// Whether the list of games describes this view, as far as the list can tell.
+export function listed(table: Table, view: PlayerView) {
+  return table.joined && !table.offline && !!table.turn === !!view.waitingFor && matches(table, view) && sameStatus(table, view);
+}
+
+// The row of a game beside a view of it, which is newer if the game has `moved`. What the view does not tell is only in the next list.
+export function relisted(table: Table, view: PlayerView, moved: boolean): Table {
+  const {game: {phase, generation}, waitingFor} = view;
   const turn = !!waitingFor && !waitingFor.optional;
-  return !moved && table.turn === turn && table.phase === phase && table.generation === generation ? table :
-    {...table, phase, generation, turn, waiting: undefined, waits: undefined, computerStatus: undefined};
+  return !moved && table.turn === turn && sameStage(table, view) && sameStatus(table, view) ? table :
+    {...table, phase, generation, turn, waiting: undefined, waits: undefined, computerStatus: undefined, result: undefined};
 }
 
 export function readyDestination(table: Table, view: PlayerView, account: string) {

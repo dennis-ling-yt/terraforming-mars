@@ -70,7 +70,7 @@ export function gameStatus(game: Table) {
 
 // How a finished game went for the player, by the same ranking as its review.
 export function gameResult(game: Table, self: string) {
-  const own = game.offline ? undefined : game.result?.find(row => row.name === self);
+  const own = game.offline || game.phase !== 'end' ? undefined : game.result?.find(row => row.name === self);
   if (!game.result || !own) return;
   const winners = game.result.filter(row => row.rank === 1);
   const others = together(winners.filter(row => row !== own).map(row => row.label));

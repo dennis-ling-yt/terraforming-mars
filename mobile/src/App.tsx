@@ -656,7 +656,9 @@ function AppContent({ready}: {ready: boolean}) {
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const [cycle, restart] = useReducer(n => n + 1, 0);
   const api = <T,>(path: string, body: object = {}, signal?: AbortSignal) => request<T>(token, path, body, signal);
-  function showView(id: string, next: PlayerView, {automatic = false, account = home?.name} = {}) {
+  function showView(id: string, next: PlayerView, {automatic = false, account = home?.name, known = game?.id === id ? shown.current : undefined}: {
+    automatic?: boolean; account?: string; known?: PlayerView;
+  } = {}) {
     const prior = attempts.current.get(id);
     attempts.current.delete(id);
     setUnconfirmed('');
@@ -674,7 +676,7 @@ function AppContent({ready}: {ready: boolean}) {
     const key = account && tableKey(endpoint, account, id);
 
     // The list must not tell of a turn that has passed when the player goes back to it.
-    const moved = game?.id === id && !!shown.current && shown.current.marker !== next.marker;
+    const moved = !!known && known.marker !== next.marker;
     setHome(prev => {
       const row = prev?.games.find(table => table.id === id && table.joined);
       const now = row && relisted(row, next, moved);
@@ -750,10 +752,10 @@ function AppContent({ready}: {ready: boolean}) {
     setHome(await api<Home>('/home', {}, signal));
     setDelayed(false);
   };
-  function showJoined(g: Table, next: PlayerView, account: string) {
+  function showJoined(g: Table, next: PlayerView, account: string, known?: PlayerView) {
     setWait(undefined);
     setGame({...g, joined: true});
-    showView(g.id, next, {account});
+    showView(g.id, next, {account, known});
     setScreen('game');
   }
   const open = async (g: Table, account: string, signal: AbortSignal, known?: PlayerView) => {
@@ -767,7 +769,7 @@ function AppContent({ready}: {ready: boolean}) {
         const {view} = await api<{view?: PlayerView}>('/join', {id: g.id, view: true}, signal);
         if (view) return showJoined(g, view, account);
       }
-      showJoined(g, await requestView(token, g.id, known, signal), account);
+      showJoined(g, await requestView(token, g.id, known, signal), account, known);
     } catch (e) {
       // After the player left, the next screen has its own check.
       if (!signal.aborted) catchUp.current ||= check;
