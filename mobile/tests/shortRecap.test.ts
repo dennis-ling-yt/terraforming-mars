@@ -106,6 +106,24 @@ test('only folding at the end returns to the top, and the heading stays under th
   assert.equal(least(), 0);
 });
 
+test('a tap on the open Turn tab goes to the top of a Recap opened in full, which stays open beside the dot', async t => {
+  const {id, tap, shown, text} = await show(t, page(view(19)));
+  const offsets: Array<number> = [];
+  Object.assign(id('turn.scroll'), {scrollTo: ({y}: {y: number}) => offsets.push(y)});
+  await tap('recap.more');
+  await tap('tab.0');
+  assert.deepEqual(offsets, [0]);
+  assert.equal(shown().length, 19);
+  await tap('tab.2');
+  await tap('tab.0');
+  assert.deepEqual(offsets, [0]);
+  assert.equal(shown().length, 19);
+  await tap('recap.fold');
+  assert.deepEqual(named(shown()), newest(3));
+  assert.equal(text(id('recap.more')), 'Show 16 more');
+  assert.equal(id('tab.0').getAttribute('aria-label'), 'Your turn');
+});
+
 test('nothing fits: one line with the count and its button', async t => {
   const {id, tap, text, shown, spoken} = await show(t, page(view(19)), {room: 88 + 49, action: 50});
   assert.equal(text(id('recap.panel')), 'Recap · 19 actionsShow');
