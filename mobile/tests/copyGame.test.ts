@@ -81,7 +81,7 @@ test('a tap dims the icon at once, and the check comes only with the text on the
   assert.deepEqual([copied, spoken], [[], []]);
   await asked[0].answer('{"whole": "game"}');
   assert.deepEqual([copied, spoken], [['{"whole": "game"}'], ['Copied']]);
-  assert.equal(shown(id('review.copy')), 'checkmark');
+  assert.equal(shown(id('review.copy')), 'checkmark-sharp');
   await act(async () => t.mock.timers.tick(2000));
   assert.equal(shown(id('review.copy')), 'copy-outline');
   await tap('review.copy');
@@ -200,11 +200,11 @@ test('a browser is asked inside the tap, before the text is here', async t => {
   await before;
   const spoken = id('review.spoken');
   assert.equal(spoken.textContent, '');
-  assert.notEqual(shown(id('review.copy')), 'checkmark');
+  assert.notEqual(shown(id('review.copy')), 'checkmark-sharp');
   await asked[0].answer('game');
   await settle();
   assert.deepEqual(copied, ['game']);
-  assert.equal(shown(id('review.copy')), 'checkmark');
+  assert.equal(shown(id('review.copy')), 'checkmark-sharp');
   assert.equal(id('review.spoken'), spoken);
   assert.equal(spoken.textContent, 'Copied');
 });
