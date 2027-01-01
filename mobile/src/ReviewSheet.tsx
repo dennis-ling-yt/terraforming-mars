@@ -154,13 +154,13 @@ function Heading({focus, load, children}: {focus: React.Ref<React.ComponentRef<t
   const {state, copy} = useCopyGame(load);
   const failed = state === 'failed';
   return <View style={[s.row, {justifyContent: 'space-between'}]}>
-    <View style={{flex: 1}}>
+    <View style={{flex: 1, minHeight: layout.tap, justifyContent: 'center'}}>
       <View accessible accessibilityRole="header" ref={focus} aria-hidden={failed} style={failed && {opacity: 0}}>
         <Text numberOfLines={1} adjustsFontSizeToFit style={fontScale >= 1.5 ? s.fittedTitle : type.title}>Game review</Text>
       </View>
       {failed && <Control testID="review.retry" accessibilityRole="button" accessibilityLabel={copyFailure} onPress={copy}
         style={[StyleSheet.absoluteFill, {justifyContent: 'center'}]}>
-        <Text numberOfLines={1} adjustsFontSizeToFit accessibilityLiveRegion="polite" style={type.body}>{copyFailure}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit accessibilityLiveRegion="polite" style={s.fittedBody}>{copyFailure}</Text>
       </Control>}
     </View>
     {load && <Tool testID="review.copy" label={state === 'copied' ? 'Copied' : 'Copy game'}
@@ -211,7 +211,9 @@ export default function ReviewSheet({view, close}: {view: PlayerView; close: () 
 const s = StyleSheet.create({
   sheet: {flex: 1, backgroundColor: c.bg, paddingHorizontal: layout.gutter, gap: 12, width: '100%',
     maxWidth: layout.maxWidth, alignSelf: 'center'},
+  // No line height: with one, iOS shrinks a fitted line far too much at large text sizes.
   fittedTitle: {...display, fontSize: size.title},
+  fittedBody: {fontSize: size.body, color: c.body},
   stack: {gap: 14, paddingTop: 4},
   panel: {backgroundColor: c.panel, borderRadius: layout.radius, overflow: 'hidden'},
   row: {flexDirection: 'row', gap: 6, alignItems: 'center'},

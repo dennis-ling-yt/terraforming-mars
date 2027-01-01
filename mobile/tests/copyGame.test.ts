@@ -116,6 +116,7 @@ test('the failure text is one line and leaves the height of the heading as it wa
   assert.equal(Reflect.get(line, 'numberOfLines'), 1);
   assert.equal(Reflect.get(line, 'adjustsFontSizeToFit'), true);
   assert.equal(line.style.fontSize, size.body);
+  assert.equal(line.style.lineHeight, undefined);
   assert.equal(native(get('[data-role="header"]')).style.opacity, 0);
 });
 
