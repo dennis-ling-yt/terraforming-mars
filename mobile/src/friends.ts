@@ -32,6 +32,7 @@ export function frequentFriends(games: Table[], self: string, saved?: string[]) 
 export function rematch(game: Table, self: string) {
   if (
     game.phase !== 'end' ||
+    game.closed ||
     game.offline ||
     !game.joined ||
     game.names.some(n => !n.joined) ||
@@ -71,7 +72,7 @@ export function gameSections(home: Home) {
 
 A game with its own title has no start date, so its players take that line. */
 export function muteRows(home: Home) {
-  const rows = gameSections(home).flatMap(section => section.rows).filter(({game}) => game.joined && !game.solo)
+  const rows = gameSections(home).flatMap(section => section.rows).filter(({game}) => game.joined && !game.solo && !game.closed)
     .map(row => ({...row, players: row.name.split(', ').sort().join(), day: row.date && localDate(row.game.createdAt ?? 0)}));
   return rows.map(row => {
     const others = rows.filter(other => other !== row && other.players === row.players);

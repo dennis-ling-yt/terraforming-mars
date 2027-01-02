@@ -353,6 +353,7 @@ export type TurnWindow = {
   actions: Record<string, number>;
 };
 export type PlayerView = {
+  closed?: boolean;
   computerStatus?: 'playing' | 'paused';
   marker?: string;
   invitedNames?: string[];

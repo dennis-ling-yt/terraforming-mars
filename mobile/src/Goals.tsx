@@ -34,7 +34,7 @@ function GoalRow({view, goal, onChoose, action}: Props & {
   const estimate = !claim && goal.scores.length > 0 && isProjected(game, goal.name);
   const rule = goalRule(game, goal.name);
   const choice = onChoose && goalChoice(view, action, goal);
-  const closed = !taken && (!remaining(game, action) || game.phase === 'end');
+  const closed = !taken && (!remaining(game, action) || game.phase === 'end' || !!view.closed);
   const score = claim
     ? taken ? summary : mine && !closed
       ? String(mine.score) + (target ? ' / ' + target : '') + (met ? ' ✓ Met' : '') : undefined
@@ -137,7 +137,7 @@ export const Goals = React.memo(function Goals(props: Props & {
           }}>
             <View style={s.row}>
               <Text style={[type.heading, s.grow]}>{claim ? 'Milestones' : 'Awards'}</Text>
-              {game.phase !== 'end' && <Text style={type.small}>{left} {left === 1 ? 'slot' : 'slots'} left{cost !== undefined && ' · '+action+' '+cost+' M€'}</Text>}
+              {game.phase !== 'end' && !props.view.closed && <Text style={type.small}>{left} {left === 1 ? 'slot' : 'slots'} left{cost !== undefined && ' · '+action+' '+cost+' M€'}</Text>}
             </View>
             {(claim || goals.some(goal => awardStanding(props.view, goal))) &&
               <Text style={type.small}>{claim ? '5 VP per milestone claimed' : 'Your score  /  Leader'}</Text>}

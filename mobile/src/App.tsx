@@ -984,7 +984,7 @@ function AppContent({ready}: {ready: boolean}) {
     });
     return () => listener.remove();
   }, [token, startup]);
-  const finished = view?.game.phase === 'end';
+  const finished = view?.game.phase === 'end' || !!view?.closed;
   const interruptedSwitch = !!pending?.interruptedSwitch;
   useLayoutEffect(() => {
     if (!foreground || busy || active.current || !token || interruptedSwitch) return;
@@ -1030,7 +1030,7 @@ function AppContent({ready}: {ready: boolean}) {
           else if (next.waitingFor && (check || live.current?.waiting)) pressGuard.protectDecision();
           showView(id, next, {automatic: true});
         }
-        return next.game.phase === 'end' ? null : next.marker;
+        return next.game.phase === 'end' || next.closed ? null : next.marker;
       }
       const next = await request<Home>(token, '/home', {}, signal);
       const includeSettings = screen === 'settings' || recovering || catchUp.current || failedRead.current;
@@ -1041,7 +1041,7 @@ function AppContent({ready}: {ready: boolean}) {
         setHome(prev => {
           if (!prev) return next;
           if (includeSettings) return deviceChanged ? {...next, enabled: prev.enabled} : next;
-          return {...prev, games: next.games, pending:next.pending, supportsComputers:next.supportsComputers, supportsStackRanking:next.supportsStackRanking, supportsFastMode:next.supportsFastMode, automaticTitles:next.automaticTitles, supportsLinks:next.supportsLinks, marker: next.marker, simulatedAlerts: next.simulatedAlerts};
+          return {...prev, games: next.games, pending:next.pending, supportsComputers:next.supportsComputers, supportsStackRanking:next.supportsStackRanking, supportsFastMode:next.supportsFastMode, automaticTitles:next.automaticTitles, supportsLinks:next.supportsLinks, supportsClose:next.supportsClose, marker: next.marker, simulatedAlerts: next.simulatedAlerts};
         });
       }
       return screen === 'settings' ? null : next.marker;
@@ -1463,8 +1463,9 @@ function AppContent({ready}: {ready: boolean}) {
             onWaiting={eligible ? onWaiting : undefined}
             nextGame={eligible ? offer : waiting ? recount(offer) : undefined}
             switching={operation === 'switch'}
-            notice={(moveStatus || error || view.computerStatus) ? <>
+            notice={(moveStatus || error || view.computerStatus || view.closed) ? <>
               {messages}
+              {view.closed && <Text style={s.muted}>This game was closed by the host.</Text>}
               {view.computerStatus === 'playing' && <Text style={s.muted}>Computers are playing…</Text>}
               {view.computerStatus === 'paused' && viewerSeat(view) && (
                 <View style={s.panel}>
@@ -1639,6 +1640,10 @@ function AppContent({ready}: {ready: boolean}) {
                 retry={refresh}
                 invitation={!!link || paste}
                 join={home.supportsLinks ? () => setPaste(true) : undefined}
+                close={home.supportsClose ? (g) => run(async () => {
+                  await api('/close', {id: g.id});
+                  await reload();
+                }) : undefined}
                 seats={g => <OpenGame key={g.id} home={home} game={g} run={run} api={api} reload={reload} busy={busy}/>}
                 home={home}
                 busy={busy}

@@ -98,7 +98,7 @@ function owesChoice(view: PlayerView, account: string) {
 }
 
 function waiting(view: PlayerView, account: string) {
-  if (!owner(view, account) || view.waitingFor !== undefined || view.requestId !== undefined ||
+  if (!owner(view, account) || view.closed || view.waitingFor !== undefined || view.requestId !== undefined ||
       view.computerStatus !== undefined) return false;
   const {game, thisPlayer} = view;
   if (game.phase === 'action' || game.phase === 'preludes') return !thisPlayer.isActive;

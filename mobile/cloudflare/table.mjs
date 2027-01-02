@@ -12,10 +12,11 @@ const rules = () => require('./rules.mjs');
 // The build replaces this with the hash of the whole Worker.
 const build = 'MARS_BUILD_ID';
 
-function changeMarker(revision, {players, computerStatus, phase}) {
+function changeMarker(revision, {players, computerStatus, phase, closed}) {
   // A player can pass before using Vitor. Refresh open action menus once, in any generation.
   const menu = phase === 'action' ? ':v2' : '';
-  return revision + ':' + players.filter(seat => seat.joined).length + (computerStatus ? ':' + computerStatus : '') + menu;
+  return revision + ':' + players.filter(seat => seat.joined).length + (computerStatus ? ':' + computerStatus : '') +
+    (closed ? ':closed' : '') + menu;
 }
 
 const nonnegative = value => Number.isSafeInteger(value) && value >= 0;
@@ -50,8 +51,8 @@ function responseTimeFor(seat, waiting, answered, now) {
 
 // All the metadata that a view can show. A view is built from this, never from the metadata
 // itself, so it is up to date exactly while the saved text and these facts are the same.
-function shown({players, computerStatus, phase, responseRevision}) {
-  return {computerStatus, phase, responseRevision, players: players.map(
+function shown({players, computerStatus, phase, responseRevision, closed}) {
+  return {computerStatus, phase, responseRevision, ...(closed && {closed: true}), players: players.map(
     ({name, joined, computer, pending, responseTime}) => ({name, joined, computer, pending, responseTime}))};
 }
 
@@ -95,7 +96,7 @@ export function publicView(view, log, table, state, pending) {
 
   // Say who is waited for and since when, and nothing about the decision.
   const ended = game.phase === 'end';
-  if (ended === (table.phase === 'end') && table.responseRevision === revision) {
+  if (!table.closed && ended === (table.phase === 'end') && table.responseRevision === revision) {
     const tracked = trackedSeats(table, (p, i) => p.joined && p.pending === pending[i] &&
       seats.filter(s => s.name === p.name).length === 1 && visible.filter(v => v.name === p.name).length === 1);
     for (const player of visible) {
@@ -113,7 +114,12 @@ export function publicView(view, log, table, state, pending) {
   const startedAt = state.saved.createdTimeMs;
   const endedAt = ended ? log.at(-1)?.timestamp : undefined;
   if (nonnegative(startedAt) && (!ended || endedAt >= startedAt)) Object.assign(board, {startedAt, endedAt});
-  return {...rest, marker: changeMarker(revision, table), computerStatus, invitedNames,
+  if (table.closed) {
+    delete rest.waitingFor;
+    delete rest.requestId;
+    delete rest.recap;
+  }
+  return {...rest, ...(table.closed && {closed: true}), marker: changeMarker(revision, table), computerStatus, invitedNames,
     game: board, players: visible, thisPlayer: strip(thisPlayer)};
 }
 
@@ -142,23 +148,32 @@ function solo(table) {
   return table.players.filter(p => !p.computer).length === 1;
 }
 
+function inviteOrder(players) {
+  return players[0].inviteIndex === undefined ? players :
+    [...players].sort((a, b) => a.inviteIndex - b.inviteIndex);
+}
+
+function hostName(table) {
+  return inviteOrder(table.players)[0].name;
+}
+
 function summary(table, seat, result) {
-  const {id, title, players, phase, generation} = table;
+  const {id, title, players, phase, generation, closed} = table;
   // The directory checks this exact order when retrying an interrupted create.
   // Existing saves already have the original order and no inviteIndex.
-  const invites = players[0].inviteIndex === undefined ? players :
-    [...players].sort((a, b) => a.inviteIndex - b.inviteIndex);
+  const invites = inviteOrder(players);
   const game = {
     id, title, host: invites[0].name, joined: seat.joined,
+    ...(closed && {closed: true}),
     ...(solo(table) ? {solo: true, muted: true} : {muted: seat.muted}),
     names: invites.map(p => ({name: p.name, joined: Number(p.joined), computer: p.computer})),
   };
   if (table.fastMode) game.fastMode = true;
-  if (seat.joined) Object.assign(game, {phase, generation, turn: !!seat.pending});
-  if (seat.joined && !seat.pending && table.waiting && players.every(p => p.joined)) game.waiting = table.waiting;
+  if (seat.joined) Object.assign(game, {phase, generation, turn: !closed && !!seat.pending});
+  if (!closed && seat.joined && !seat.pending && table.waiting && players.every(p => p.joined)) game.waiting = table.waiting;
   if (seat.joined && phase === 'end') {
     if (result?.rows) game.result = result.rows;
-  } else if (seat.joined) {
+  } else if (seat.joined && !closed) {
     const named = player => ({name: player.name, color: colors[players.indexOf(player)]});
     const roster = {color: named(seat).color, players: invites.map(named)};
 
@@ -169,7 +184,7 @@ function summary(table, seat, result) {
   }
 
   // A game that ended before the list showed results has no ranking yet, and one that this build cannot read stays without.
-  const unranked = seat.joined && phase === 'end' && !result?.rows && result?.build !== build;
+  const unranked = !closed && seat.joined && phase === 'end' && !result?.rows && result?.build !== build;
   return {game, unranked, alerts: seat.alerts.map(alert => ({...alert, table: id, title}))};
 }
 
@@ -333,7 +348,7 @@ export class Table extends DurableObject {
   plan(table, actor) {
     // Reconcile against no recipients to discard any existing jobs, including
     // reminders. Keep computer continuation alarms independent of alerts.
-    if (solo(table)) return reconcile(table.jobs, [], Date.now(), this.live);
+    if (solo(table) || table.closed) return reconcile(table.jobs, [], Date.now(), this.live);
     const seats = table.players.filter(p => !p.computer).map(p => ({
       ...p.profile, name: p.name, joined: p.joined, muted: p.muted,
       requestId: p.pending, suppressInitial: p.name === actor,
@@ -425,6 +440,10 @@ export class Table extends DurableObject {
 
   async alarm(info) {
     const table = this.metadata();
+    if (table.closed) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
     if (table.computerStatus === 'playing') {
       const state = this.state(this.current());
 
@@ -471,7 +490,7 @@ export class Table extends DurableObject {
 
   seat(path, name, profile, body, careful) {
     return respond(async () => {
-      const read = () => ['/summary', '/join', '/mute'].includes(path) ? this.metadata() : this.current();
+      const read = () => ['/summary', '/join', '/mute', '/close'].includes(path) ? this.metadata() : this.current();
       let table = read();
 
       // A service that cannot load a Fast mode game gives up on the alarm of its computers. Set it again.
@@ -497,8 +516,20 @@ export class Table extends DurableObject {
         else if (this.live) checkProgress(table);
         return summary(table, seat, table.phase === 'end' ? this.ranking() : undefined);
       }
+      if (path === '/close') {
+        check(name === hostName(table), 'Only the host can close this game.', 403);
+        if (table.closed) return {};
+        check(table.phase !== 'end', 'This game is already finished.', 409);
+        table.closed = true;
+        delete table.computerStatus;
+        delete table.waiting;
+        for (const player of table.players) player.pending = null;
+        await this.persist(table);
+        return {};
+      }
       if (table.stackRanking && (path === '/join' || path === '/view')) requireRanking(body.supportsStackRanking);
       if (path === '/join') {
+        check(!table.closed, 'This game was closed by the host.', 409);
         if (!seat.joined) {
           seat.responseTime = validResponseTime(seat) ? responseTimeFor(seat, seat.pending, false, Date.now()) : undefined;
         }
@@ -539,11 +570,13 @@ export class Table extends DurableObject {
       }
       const state = this.state(table);
       if (path === '/preview') {
+        check(!table.closed, 'This game was closed by the host.', 409);
         check(state.requestIds[index] && state.requestIds[index] === body.requestId,
           'This turn has changed. Refresh to continue.', 409);
         return rules().preview(state, index, body.actions);
       }
       if (path === '/move' || path === '/retry-computer') {
+        check(!table.closed, 'This game was closed by the host.', 409);
         let next = state;
         let move;
         if (path === '/move') {

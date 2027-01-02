@@ -1,11 +1,12 @@
 import {playerName} from './computers.ts';
 import React, {useEffect, useState} from 'react';
 import {Text, View} from './Phone';
+import * as Native from 'react-native';
 import {Clipboard, Platform} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Control, styles as s, solid, c, Button} from './UI';
+import {Control, styles as s, solid, c, Button, Tool} from './UI';
 import {gameSections} from './friends';
-import {gameResult, gameStatus, invitation, pendingPlayers} from './lobby';
+import {canCloseGame, gameResult, gameStatus, invitation, pendingPlayers} from './lobby';
 import {guardNextPress} from './turnDraft';
 import type {Home, PendingGame, Table} from './client';
 
@@ -56,13 +57,27 @@ function LobbyAction({id, label, icon, busy, press}: {
   );
 }
 
+function confirmClose(title: string, accept: () => void) {
+  const heading = 'Close ' + title + '?';
+  const detail = 'No more moves can be played. This cannot be undone.';
+  if (Platform.OS === 'web') {
+    if (window.confirm(heading + ' ' + detail)) accept();
+    return;
+  }
+  Native.Alert.alert(heading, detail, [
+    {text: 'Cancel', style: 'cancel'},
+    {text: 'Close game', style: 'destructive', onPress: accept},
+  ]);
+}
+
 export function Lobby({
-  home, open, create, join, busy, retry, children, seats, invitation: joining,
+  home, open, create, join, close, busy, retry, children, seats, invitation: joining,
 }: {
   home: Home;
   open: (table: Table) => void;
   create: () => void;
   join?: () => void;
+  close?: (table: Table) => void;
   busy: boolean;
   retry: () => void;
   children?: React.ReactNode;
@@ -115,7 +130,7 @@ export function Lobby({
             )}
             {waiting && seats && rosters.map(seats)}
             {(!collapsible || finished) && rows.map(({game: g, generated, name, date, invite, position, title}) => {
-              const skipped = g.offline || !g.joined;
+              const skipped = g.offline || (!g.joined && !g.closed);
               const openGame = guardNextPress(() => open(g));
               const pending = pendingPlayers(g, home.name).map(n => n.slice(1));
               const phase = g.phase === 'end' ? undefined : g.phase?.replaceAll('_', ' ');
@@ -125,8 +140,10 @@ export function Lobby({
               const repeated = ready || g.computerStatus !== 'paused' && !!g.waits?.length && g.waits.every(({name}) => pending.includes(name));
               const progress = gameStatus(g);
               const status = result?.text ?? (repeated ? '' : progress);
-              const info = [!g.waits && g.waiting && !skipped && !g.turn && 'Waiting for ' + playerName(g.waiting), g.generation && 'Generation ' + g.generation,
-                !progress && phase, g.fastMode && 'Fast mode'].filter(Boolean).join(' · ');
+              const info = g.closed
+                ? ['Closed', g.generation && 'Generation ' + g.generation, g.fastMode && 'Fast mode'].filter(Boolean).join(' · ')
+                : [!g.waits && g.waiting && !skipped && !g.turn && 'Waiting for ' + playerName(g.waiting), g.generation && 'Generation ' + g.generation,
+                  !progress && phase, g.fastMode && 'Fast mode'].filter(Boolean).join(' · ');
               const roster = g.names.filter(n => !generated || !n.joined || n.name === home.name)
                 .map(n => (n.computer ? playerName(n.name) : n.name) + (n.joined ? '' : ' (invited)')).join(', ');
               const details = (
@@ -154,17 +171,39 @@ export function Lobby({
                   </View>
                 );
               }
+              if (g.closed && !g.joined) {
+                return (
+                  <View key={g.id} style={[s.controlRow, {padding: 16}]}>
+                    {details}
+                  </View>
+                );
+              }
+              const closable = !!close && canCloseGame(g, home.name);
+              const openControl = (
+                <Control
+                  testID="lobby.open" accessibilityRole="button"
+                  accessibilityLabel={['Open ' + title, invite, result && label, status || label, info, roster].filter(Boolean).join(', ')}
+                  disabled={busy} onPress={openGame}
+                  style={[s.row, closable && {flex: 1}, {padding: 17}]}
+                >
+                  {details}
+                  <Ionicons name="chevron-forward" color={ready ? c.hot : c.muted} size={20} />
+                </Control>
+              );
               return (
                 <View key={g.id} style={[solid, ready && {borderColor: c.hot}]}>
-                  <Control
-                    testID="lobby.open" accessibilityRole="button"
-                    accessibilityLabel={['Open ' + title, invite, result && label, status || label, info, roster].filter(Boolean).join(', ')}
-                    disabled={busy} onPress={openGame}
-                    style={[s.row, {padding: 17}]}
-                  >
-                    {details}
-                    <Ionicons name="chevron-forward" color={ready ? c.hot : c.muted} size={20} />
-                  </Control>
+                  {closable ? (
+                    <View style={[s.row, {gap: 4, paddingRight: 6}]}>
+                      {openControl}
+                      <Tool
+                        testID="lobby.close"
+                        label={'Close ' + title}
+                        icon="close-circle-outline"
+                        disabled={busy}
+                        onPress={() => confirmClose(title, () => close(g))}
+                      />
+                    </View>
+                  ) : openControl}
                   {pending.length > 0 && (
                     <View style={{gap: 10, padding: 17, paddingTop: 0}}>
                       <Text style={[s.muted, {color: c.mint}]}>

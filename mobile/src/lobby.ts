@@ -33,6 +33,7 @@ export function invitation(title: string, automatic = false) {
 
 export function lobbyGroup(g: Table) {
   if (g.offline) return 'Unavailable';
+  if (g.closed) return 'Finished';
   if (!g.joined) return 'Invitations';
   if (g.phase === 'end') return 'Finished';
   return g.turn ? 'Your move' : 'Waiting for players';
@@ -45,11 +46,11 @@ export function lobbySections(games: Table[], waiting = 0) {
 }
 
 export function hasPendingInvitation(game: Table) {
-  return !game.offline && game.names.some(player => !player.joined);
+  return !game.offline && !game.closed && game.names.some(player => !player.joined);
 }
 
 export function pendingPlayers(game: Table, name: string) {
-  return !game.offline && game.host === name
+  return !game.offline && !game.closed && game.host === name
     ? game.names.filter(n => !n.joined).map(n => '@' + n.name) : [];
 }
 
@@ -59,7 +60,7 @@ function together(names: ReadonlyArray<string>) {
 
 // Who a game in progress waits for, or nothing when the service does not say.
 export function gameStatus(game: Table) {
-  if (game.offline || !game.joined || game.phase === 'end' || !game.waits) return '';
+  if (game.offline || game.closed || !game.joined || game.phase === 'end' || !game.waits) return '';
   if (game.turn) return 'Your turn';
 
   // Someone has to start a computer again, whoever else still has to move.
@@ -70,7 +71,7 @@ export function gameStatus(game: Table) {
 
 // How a finished game went for the player, by the same ranking as its review.
 export function gameResult(game: Table, self: string) {
-  const own = game.offline || game.phase !== 'end' ? undefined : game.result?.find(row => row.name === self);
+  const own = game.offline || game.closed || game.phase !== 'end' ? undefined : game.result?.find(row => row.name === self);
   if (!game.result || !own) return;
   const winners = game.result.filter(row => row.rank === 1);
   const others = together(winners.filter(row => row !== own).map(row => row.label));
@@ -82,9 +83,13 @@ export function gameResult(game: Table, self: string) {
     (winners.length > 1 ? ' tied for first' : ' won') + ' with ' + winners[0].points};
 }
 
+export function canCloseGame(game: Table, name: string) {
+  return !game.offline && !game.closed && game.phase !== 'end' && game.host === name;
+}
+
 export function canOfferAlerts(home: Home) {
   return home.beta && home.pushAvailable && !home.enabled &&
-    home.games.some(g => g.joined && !g.solo && !g.offline && g.phase !== 'end');
+    home.games.some(g => g.joined && !g.solo && !g.offline && !g.closed && g.phase !== 'end');
 }
 
 export function attemptedMove(view: PlayerView, title: string) {

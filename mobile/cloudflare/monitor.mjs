@@ -11,7 +11,7 @@ function report(event, id, fields = {}) {
 }
 
 export function checkProgress(table) {
-  if (table.phase === 'end' || !table.players.every(p => p.joined) || table.players.some(p => p.pending)) return;
+  if (table.closed || table.phase === 'end' || !table.players.every(p => p.joined) || table.players.some(p => p.pending)) return;
   report('no_pending_decision', table.id, {
     generation: Number.isSafeInteger(table.generation) ? table.generation : undefined,
     seats: table.players.length,

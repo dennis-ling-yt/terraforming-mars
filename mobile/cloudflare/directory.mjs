@@ -386,7 +386,7 @@ export class Directory extends DurableObject {
       await Promise.all(tables.map(async ({game}) => unwrap(await this.table(game).seat('/summary', name, profile, {}))));
       return {};
     }
-    check(['/join', '/mute', '/view', '/preview', '/move', '/retry-computer', '/activity', '/record'].includes(path),
+    check(['/join', '/mute', '/close', '/view', '/preview', '/move', '/retry-computer', '/activity', '/record'].includes(path),
       'Unknown route.', 404);
     check(member(this.sql, name, body.id), 'Table unavailable.', 404);
     let result;
@@ -398,7 +398,7 @@ export class Directory extends DurableObject {
     } finally {
       // A table can commit even when its RPC reply is lost.
       if (!result || result.status === 200 || result.status >= 500) {
-        if (path === '/join') {
+        if (path === '/join' || path === '/close') {
           this.notify(body.id, this.sql.exec('SELECT name FROM memberships WHERE game=?', body.id).toArray().map(p => p.name));
         } else if (path === '/move' || path === '/retry-computer') {
           if (result?.status === 200) {
@@ -449,7 +449,7 @@ export class Directory extends DurableObject {
       if (lobby.uncertain.has(game.id) && this.lobbies.get(name) === lobby) this.lobbies.delete(name);
     }
     return {
-      name, games, pending, supportsLinks, automaticTitles: true, supportsComputers: true, supportsStackRanking: true, supportsFastMode: true, marker: games.some(g => g.offline) ? undefined : lobby.marker,
+      name, games, pending, supportsLinks, supportsClose: true, automaticTitles: true, supportsComputers: true, supportsStackRanking: true, supportsFastMode: true, marker: games.some(g => g.offline) ? undefined : lobby.marker,
       pilot: !this.beta, beta: this.beta, pushAvailable: this.devices.available,
       enabled: this.beta ? this.devices.enabled(key) : profile.enabled, sleep: profile.sleep, reminder: profile.reminder,
       simulatedAlerts: items.flatMap(item => item.alerts).sort((a,b) => b.at - a.at).slice(0, 30),
