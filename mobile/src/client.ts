@@ -39,6 +39,7 @@ export type Table = {
   joined: boolean;
   muted: boolean;
   offline?: boolean;
+  closed?: boolean;
   phase?: string;
   generation?: number;
   fastMode?: true;
@@ -65,6 +66,7 @@ export type PendingGame = {
 };
 export type Home = {
   supportsLinks?: boolean;
+  supportsClose?: boolean;
   supportsStackRanking?: boolean;
   supportsFastMode?: boolean;
   automaticTitles?: boolean;

@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import type {Home, Table} from '../src/client.ts';
 import type {PlayerView} from '../src/game.ts';
 import {
-  attemptedMove, canOfferAlerts, friendFields, gameResult, gameStatus, invitation, lobbySections,
+  attemptedMove, canCloseGame, canOfferAlerts, friendFields, gameResult, gameStatus, hasPendingInvitation, invitation, lobbySections,
   moveUpdate, pendingPlayers, usernameState,
 } from '../src/lobby.ts';
 import {decisionKey, SessionDrafts} from '../src/turnDraft.ts';
@@ -24,6 +24,27 @@ test('group once by next action, separating offline and finished games', () => {
   ]);
   assert.deepEqual(sections[0].rows.map(g => g.id), ['g', 'h']);
   assert.deepEqual(lobbySections([]), []);
+});
+
+test('closed games move to Finished, only host can close active games, and alerts/invites stop', () => {
+  const closed = {...game, closed: true};
+  const sections = lobbySections([closed, {...closed, id: 'inv', joined: false}, game]);
+  assert.deepEqual(sections.map(({label, rows}) => [label, rows.map(g => g.id)]), [
+    ['Your move', ['g']],
+    ['Finished', ['g', 'inv']],
+  ]);
+  assert.equal(canCloseGame(game, 'sol'), true);
+  assert.equal(canCloseGame(game, 'luna'), false);
+  assert.equal(canCloseGame(closed, 'sol'), false);
+  assert.equal(canCloseGame({...game, phase: 'end'}, 'sol'), false);
+  assert.equal(canCloseGame({...game, offline: true}, 'sol'), false);
+  assert.equal(hasPendingInvitation(closed), false);
+  assert.deepEqual(pendingPlayers(closed, 'sol'), []);
+  const home: Home = {
+    name: 'sol', games: [closed], beta: true, pushAvailable: true, enabled: false,
+    reminder: 12, sleep: true,
+  };
+  assert.equal(canOfferAlerts(home), false);
 });
 
 test('friend names accept one optional @, preserve the full input and flag both duplicate seats', () => {

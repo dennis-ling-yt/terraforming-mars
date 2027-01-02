@@ -322,7 +322,7 @@ const Mars = React.memo(function Mars({view, onChoose, highlight, dismiss, viewp
   reading: boolean; highlight?: string; dismiss: () => void; viewport: React.ComponentProps<typeof PlayMap>['viewport'];
   view: PlayerView; onChoose?: (draft: Draft) => void;
 }) {
-  const playing = view.waitingFor?.type !== 'initialCards' && !openingLocked(view) && view.game.phase !== 'end';
+  const playing = view.waitingFor?.type !== 'initialCards' && !openingLocked(view) && view.game.phase !== 'end' && !view.closed;
   const [reference, showReference] = useSheet(JSON.stringify([view.game.spectatorId, view.id, playing]));
   const book = useDetailFocus(reference);
   const blocked = !!sheet || reading || paused;
@@ -474,7 +474,7 @@ function Opening({view, prompt, draft, budget, onChange, parts}: OpeningProps & 
 const Recap = React.memo(function Recap({view, recap, compact, hidden, onActivity, ...turn}: Pick<Props, 'view' | 'recap'> &
   Pick<React.ComponentProps<typeof TurnRecap>, 'room' | 'held' | 'tight' | 'onFold'> & {compact?: boolean; hidden?: boolean; onActivity?: () => void}) {
   const {phase, generation} = view.game;
-  if (!viewerSeat(view) || phase === 'end' || phase === 'initial_drafting') return null;
+  if (!viewerSeat(view) || view.closed || phase === 'end' || phase === 'initial_drafting') return null;
   const drafting = !!draftPrompt(view) || view.waitingFor?.type === 'rankPack';
   if ((view.turnWindow || generation === 1 && phase === 'research') && !view.players.every(player => player.tableau.length)) return null;
 
